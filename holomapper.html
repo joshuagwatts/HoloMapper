@@ -92,6 +92,26 @@ body{background:var(--bg);color:var(--txt);
      second row instead - every button stays viewable. */
   flex-wrap:wrap;min-height:34px;row-gap:2px;padding-top:2px;padding-bottom:2px}
 body.learn #topbar{box-shadow:inset 0 0 0 2px var(--midi)}
+body.keylearn #topbar{box-shadow:inset 0 0 0 2px #38bdf8}
+body.learn [data-ctrl]{outline:1px dashed rgba(61,220,132,.55);outline-offset:1px}
+body.keylearn [data-ctrl]{outline:1px dashed rgba(56,189,248,.6);outline-offset:1px}
+[data-ctrl].kb-bound{outline:1px solid rgba(56,189,248,.65);outline-offset:1px}
+[data-ctrl].kb-pending{outline:2px solid #38bdf8 !important;outline-offset:1px}
+#keystat{color:var(--dim);max-width:300px;overflow:hidden;text-overflow:ellipsis;font-size:11px}
+#keystat.armed{color:#38bdf8;font-weight:700}
+.midrow .keycc{color:#38bdf8}
+.keymode{max-width:104px}
+/* finder preview tabs: horizontal clip cells */
+.pvtab{position:relative;flex:none;width:56px;height:32px;border:1px solid var(--line);
+  border-radius:var(--r);overflow:hidden;background:#101114;cursor:pointer}
+.pvtab:hover{border-color:var(--play)}
+.pvtab.on{outline:2px solid var(--play);outline-offset:-1px;border-color:var(--play)}
+.pvtab .pvthumb{position:absolute;inset:0;width:100%;height:100%;display:block}
+.pvtab .pveye{position:absolute;right:3px;bottom:1px;font-size:8px;line-height:1;
+  color:#fff;text-shadow:0 1px 2px #000;pointer-events:none}
+.srcrow.pvsel,.fxrow.pvsel{border-color:var(--play);background:#123b38}
+.srcrow .srcname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-device="phone"] .pvtab{width:72px;height:41px}
 .brand{font-weight:800;font-size:12px;letter-spacing:.06em;color:var(--txt)}
 .vtag{font-size:9px;color:var(--dim);border:1px solid var(--line);border-radius:2px;padding:0 4px}
 .sp{flex:1}
@@ -760,7 +780,9 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
     <span class="tsep"></span>
     <button id="btnNodes" title="Open HoloMapper Studio for the selected layer (N)">Studio</button>
     <button id="btnLearn" title="MIDI learn (M)">MIDI Learn</button>
+    <button id="btnKeyLearn" title="Keyboard learn (Ctrl+Shift+K) — arm, click a control, press a key">Keyboard Learn</button>
     <span id="midistat">MIDI: not scanned</span>
+    <span id="keystat">Keys: no bindings</span>
     <span class="tsep"></span>
     <button id="btnAudio" title="Enable microphone for audio reactivity">Audio</button>
     <span class="meters"><span class="meter"><i id="mBass"></i></span><span class="meter"><i id="mMid"></i></span><span class="meter"><i id="mHigh"></i></span></span>
@@ -902,6 +924,7 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
     <tr><td class="k">O</td><td>Pop out the clean output window (for the projector)</td></tr>
     <tr><td class="k">P / ESC</td><td>Enter / exit PERFORM mode</td></tr>
     <tr><td class="k">M</td><td>Arm / disarm MIDI learn</td></tr>
+    <tr><td class="k">Ctrl+Shift+K</td><td>Arm / disarm keyboard learn</td></tr>
     <tr><td class="k">1 &ndash; 4</td><td>Select layer</td></tr>
     <tr><td class="k">N / double-click layer name</td><td>Open layer node graph</td></tr>
     <tr><td class="k">ESC (in graph)</td><td>Back to deck</td></tr>
@@ -913,7 +936,11 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
     <tr><td class="k">?</td><td>This help</td></tr>
   </table>
   <div class="hint">MIDI learn: arm it, click any slider, then wiggle a hardware knob.
-  Bindings persist. Drag any parameter label onto a dashboard dial to assign it.</div>
+  Keyboard learn (Ctrl+Shift+K): arm it, click any control, then press a key.
+  Bindings persist; change each key's behavior in Composition &gt; Keyboard Mappings.
+  Drag any parameter label onto a dashboard dial to assign it.
+  In the finder, a row's little preview tab previews that source/effect in the
+  Preview Monitor without loading it; drag the row onto a clip to load it.</div>
   <div class="krow"><button id="btnHelpClose">Close</button></div>
 </div></div>
 <div id="errbanner"></div>
@@ -1458,7 +1485,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.61';
+const APP_VERSION='1.9.62';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -1919,7 +1946,7 @@ for(let i=0;i<MAX_LAYERS;i++) defParam('L'+i+'.camFov',LAYER_NAMES[i]+' Cam FOV'
 PARAMS['P.mirmode'].nopts=3; PARAMS['P.ammode'].nopts=2; PARAMS['P.czpal'].nopts=5;
 
 /* ================= STATE ================= */
-const LS_STATE='holomapper.state.v1', LS_MIDI='holomapper.midi.v1', LS_PRESETS='holomapper.presets.v1';
+const LS_STATE='holomapper.state.v1', LS_MIDI='holomapper.midi.v1', LS_KEYS='holomapper.keys.v1', LS_PRESETS='holomapper.presets.v1';
 /* ---- ShaperBox-style modulators (v1.2): 6 per layer (A-F). Curve + sync +
    targets live here; Depth/Rate/Phase/Bipolar are real params (above). ---- */
 const MOD_LETTERS='ABCDEF';
@@ -2033,7 +2060,7 @@ function defaultState(){
     clipFx:Array.from({length:MAX_LAYERS},()=>Array.from({length:START_COLS},()=>[])),
     compFx:[],
     macros:Array.from({length:8},(_,i)=>({label:'M'+(i+1), val:0.5})),
-    midi:[], pluginCode:PLUGIN_DEFAULT, pluginUniforms:[], imports:[], mods:defaultMods(),
+    midi:[], keys:[], pluginCode:PLUGIN_DEFAULT, pluginUniforms:[], imports:[], mods:defaultMods(),
     /* v1.9.27 slices: input rect (top-left origin, normalized) -> output
        quad (4 corners TL,TR,BR,BL, top-left origin, normalized) */
     slices:[{id:'sl1', name:'Slice 1', on:true, in:{x:0,y:0,w:1,h:1},
@@ -2043,13 +2070,19 @@ function defaultState(){
 let S = defaultState();
 try{
   if(new URLSearchParams(location.search).get('fresh')==='1'){
-    try{ localStorage.removeItem(LS_STATE); localStorage.removeItem(LS_MIDI); }catch(e){}
+    try{ localStorage.removeItem(LS_STATE); localStorage.removeItem(LS_MIDI); localStorage.removeItem(LS_KEYS); }catch(e){}
   }
   const raw = localStorage.getItem(LS_STATE);
   if(raw){ const s=JSON.parse(raw); if(s && s.v===1) S=Object.assign(defaultState(), s); }
   /* ensureFxChains() runs in init() — it is defined in a later script block */
   const mraw = localStorage.getItem(LS_MIDI);
   if(mraw){ const m=JSON.parse(mraw); if(Array.isArray(m)) S.midi=m; }
+  /* keyboard bindings mirror MIDI: separate LS key wins over state blob.
+     sanitizeKeys lives in a later script block; raw shape is validated
+     there on first use via ensureKeys/sanitize in init paths. */
+  const kraw = localStorage.getItem(LS_KEYS);
+  if(kraw){ const kk=JSON.parse(kraw); if(Array.isArray(kk)) S.keys=kk; }
+  if(!Array.isArray(S.keys)) S.keys=[];
   /* rebind S.clips to the active deck (decks may come from saved state) */
   if(!Array.isArray(S.decks)||!S.decks.length||!S.decks.every(dk=>dk&&typeof dk.name==='string'&&validClips(dk.clips)))
     S.decks=[{name:'SOURCES',clips:defaultClips()},{name:'HOLOWATTS',clips:defaultClips()}];
@@ -2331,8 +2364,11 @@ function histApply(json, fromSync){
     if(S.quality==='high') nq=0; else if(S.quality==='medium') nq=2; else if(S.quality==='low') nq=Q_SCALES.length-1;
     if(nq!==oldQ){ qScaleIdx=nq; buildTargets(); }
     syncQualityUI();
+    if(typeof sanitizeKeys==='function') S.keys=sanitizeKeys(S.keys);
     buildDeck(); buildProps(); buildCompTab(); buildFxBrowser(); buildSrcBrowser(); buildPerform();
     if(typeof renderMidiList==='function') renderMidiList();
+    if(typeof renderKeyList==='function') renderKeyList();
+    if(typeof refreshKeyMarkers==='function') refreshKeyMarkers();
     try{ syncTopToggles(); }catch(e){}
     syncTransport(); if(typeof syncMasterBar==='function') syncMasterBar();
     if(typeof syncDeckSel==='function') syncDeckSel();
@@ -2356,6 +2392,7 @@ const saveState = debounce(()=>{
     const json=stateJSON();
     if(json){ localStorage.setItem(LS_STATE, json); histNote(json); if(typeof syncScheduleState==='function') syncScheduleState(); }
     localStorage.setItem(LS_MIDI, JSON.stringify(S.midi));
+    localStorage.setItem(LS_KEYS, JSON.stringify(Array.isArray(S.keys)?S.keys:[]));
   }catch(e){/* storage full / private mode — keep going */}
 },400);
 
@@ -6416,6 +6453,7 @@ function midiStatus(txt, armed){
   s.classList.toggle('armed', !!armed);
 }
 function setLearn(armed){
+  if(armed&&typeof keyLearnArmed!=='undefined'&&keyLearnArmed) setKeyLearn(false);
   learnArmed=armed;
   if(!armed) pendingCtrl=null;
   document.body.classList.toggle('learn',armed);
@@ -6480,6 +6518,381 @@ function renderMidiList(){
     host.appendChild(row);
   });
 }
+/* ================= KEYBOARD LEARN (v1.9.62) =================
+   Ctrl+Shift+K (or the Keyboard Learn button) arms learn, click any
+   learnable control, press a key/combo — bound. Same feel as MIDI learn.
+   Bindings live in S.keys [{code,ctrl,alt,shift,meta,id,mode}] and mirror
+   S.midi through persistence (LS_KEYS, presets, project, import remap).
+   Bound keys win over built-in shortcuts; typing fields are never captured
+   (except the learn toggle itself and Esc). */
+let keyLearnArmed=false, pendingKeyCtrl=null;
+const KEY_MODES=[['trigger','Trigger'],['toggle','Toggle'],['cycle','Cycle'],
+  ['step+','Step +'],['step-','Step -'],['set0','Set 0%'],['set100','Set 100%'],
+  ['momentary','Momentary']];
+const _keyMomentary={}; /* comboKey -> value to restore on keyup */
+function keyStatus(txt, armed){
+  const s=$('keystat'); if(!s) return;
+  s.textContent='Keys: '+txt;
+  s.classList.toggle('armed', !!armed);
+}
+function ensureKeys(){ if(!Array.isArray(S.keys)) S.keys=[]; return S.keys; }
+function sanitizeKeys(arr){
+  if(!Array.isArray(arr)) return [];
+  const modes=KEY_MODES.map(m=>m[0]), out=[], seen={};
+  for(const b of arr){
+    if(!b||typeof b.code!=='string'||typeof b.id!=='string') continue;
+    if(!/^[A-Za-z0-9]{1,24}$/.test(b.code)||!b.id||b.id.length>80) continue;
+    if(b.code==='Escape') continue;
+    const nb={code:b.code, ctrl:!!b.ctrl, alt:!!b.alt, shift:!!b.shift, meta:!!b.meta,
+      id:b.id, mode:(modes.indexOf(b.mode)>=0?b.mode:null)};
+    if(isReservedCombo(nb)) continue;
+    const ck=comboKey(nb);
+    if(seen[ck]!==undefined) out[seen[ck]]=null; /* last binding wins */
+    seen[ck]=out.length; out.push(nb);
+    if(out.length>=200) break;
+  }
+  return out.filter(Boolean);
+}
+function comboKey(b){
+  return (b.ctrl?'C':'')+(b.alt?'A':'')+(b.shift?'S':'')+(b.meta?'M':'')+'|'+b.code;
+}
+function comboFromEvent(e){
+  return {code:e.code||'', ctrl:!!e.ctrlKey, alt:!!e.altKey, shift:!!e.shiftKey, meta:!!e.metaKey};
+}
+function isLearnCombo(c){
+  return c.code==='KeyK'&&c.shift&&(c.ctrl||c.meta)&&!c.alt;
+}
+function isReservedCombo(c){
+  return c.code==='Escape'||isLearnCombo(c);
+}
+function isModifierCode(code){
+  return code==='ShiftLeft'||code==='ShiftRight'||code==='ControlLeft'||code==='ControlRight'||
+    code==='AltLeft'||code==='AltRight'||code==='MetaLeft'||code==='MetaRight';
+}
+function prettyCode(code){
+  if(/^Key[A-Z]$/.test(code)) return code.slice(3);
+  if(/^Digit[0-9]$/.test(code)) return code.slice(5);
+  if(/^Numpad[0-9]$/.test(code)) return 'Num'+code.slice(6);
+  const map={Space:'Space',Slash:'/',Backslash:'\\',BracketLeft:'[',BracketRight:']',
+    Minus:'-',Equal:'=',Period:'.',Comma:',',Semicolon:';',Quote:"'",Backquote:'`',
+    IntlBackslash:'\\',NumpadAdd:'Num+',NumpadSubtract:'Num-',NumpadMultiply:'Num*',
+    NumpadDivide:'Num/',NumpadDecimal:'Num.',NumpadEnter:'NumEnter',CapsLock:'Caps'};
+  return map[code]||code;
+}
+function prettyCombo(b){
+  const parts=[];
+  if(b.ctrl) parts.push('Ctrl');
+  if(b.alt) parts.push('Alt');
+  if(b.shift) parts.push('Shift');
+  if(b.meta) parts.push('Meta');
+  parts.push(prettyCode(b.code));
+  return parts.join('+');
+}
+/* Built-in shortcuts a learned binding would shadow (bound key wins). */
+function builtinCollision(b){
+  if(b.ctrl||b.meta){
+    if(b.code==='KeyZ') return 'Ctrl+Z undo/redo';
+    if(b.code==='KeyY') return 'Ctrl+Y redo';
+    if(b.code==='KeyC') return 'Ctrl+C copy clips';
+    if(b.code==='KeyX') return 'Ctrl+X cut clips';
+    if(b.code==='KeyV') return 'Ctrl+V paste clips';
+    if(b.code==='KeyD') return 'Ctrl+D duplicate node (Studio)';
+    return null;
+  }
+  if(b.alt) return null;
+  const plain={KeyF:'F fullscreen',KeyO:'O output window',KeyL:'L slices',
+    KeyP:'P perform',KeyM:'M MIDI learn',KeyB:'B bypass layer',KeyN:'N Studio',
+    KeyT:'T tap tempo',Space:'Space blackout',Tab:'Tab Studio toggle',
+    Delete:'Delete clear clips',Backspace:'Backspace clear clips'};
+  if(plain[b.code]) return plain[b.code];
+  if(b.code==='Slash') return '? help';
+  if(/^Digit[1-4]$/.test(b.code)) return '1-4 select layer';
+  return null;
+}
+/* ---- control kind / value: CTRLS metadata first, id-pattern fallback ---- */
+function ctrlKind(id){
+  const c=CTRLS[id];
+  if(c&&c.kind) return c.kind;
+  if(/^(clip\d+\.\d+|col\d+)$/.test(id)) return 'trigger';
+  let m=/^L(\d+)\.(eject|select)$/.exec(id); if(m) return 'trigger';
+  m=/^L(\d+)\.(bypass|solo)$/.exec(id); if(m) return 'toggle';
+  if(/^macro\d+$/.test(id)) return 'continuous';
+  const p=PARAMS[id];
+  if(p){
+    if(p.nopts&&p.nopts>1) return 'discrete';
+    if(typeof clTglFmt==='function'&&p.fmt===clTglFmt) return 'toggle';
+  }
+  return 'continuous';
+}
+function ctrlNopts(id){
+  const c=CTRLS[id];
+  if(c&&c.nopts>1) return c.nopts;
+  const p=PARAMS[id];
+  return (p&&p.nopts>1)?p.nopts:2;
+}
+function ctrlGetValue(id){
+  /* raw state first: several CTRLS get() closures delegate back here */
+  let m=/^macro(\d+)$/.exec(id);
+  if(m){ const mc=S.macros[+m[1]]; return mc?clamp(mc.val,0,1):0; }
+  m=/^L(\d+)\.(bypass|solo|eject|select)$/.exec(id);
+  if(m){
+    const i=+m[1], L=S.layers[i];
+    if(m[2]==='select') return S.selLayer===i?1:0;
+    if(!L) return 0;
+    return L[m[2]==='eject'?'ejected':m[2]]?1:0;
+  }
+  if(PARAMS[id]||(S.params&&S.params[id]!==undefined)){
+    const v=(S.params[id]!==undefined)?S.params[id]:PARAMS[id].def;
+    return clamp(v,0,1);
+  }
+  const c=CTRLS[id];
+  if(c&&typeof c.get==='function'){
+    const v=c.get(); return (typeof v==='number'&&isFinite(v))?clamp(v,0,1):0;
+  }
+  return 0;
+}
+function ctrlLabel(id){
+  const c=CTRLS[id];
+  if(c&&c.label) return c.label;
+  if(PARAMS[id]) return PARAMS[id].label;
+  return id;
+}
+/* A usable control even when its UI row is not currently built. */
+function ctrlFor(id){
+  if(CTRLS[id]) return CTRLS[id];
+  let m=/^macro(\d+)$/.exec(id);
+  if(m){ const i=+m[1]; return {label:'Dial '+(i+1),kind:'continuous',
+    get:()=>ctrlGetValue(id), set:v=>setMacro(i,clamp(v,0,1))}; }
+  m=/^L(\d+)\.(bypass|solo|eject|select)$/.exec(id);
+  if(m){
+    const i=+m[1], what=m[2];
+    return {label:LAYER_NAMES[i]+' '+what, kind:ctrlKind(id), get:()=>ctrlGetValue(id),
+      set:v=>{
+        if(what==='eject'){ if(v>=0.5) ejectLayer(i); }
+        else if(what==='select'){ if(v>=0.5) selectLayer(i); }
+        else if(what==='bypass'){ const L=S.layers[i]; const on=v>=0.5;
+          if(L&&L.bypass!==on) toggleBypass(i); }
+        else { const L=S.layers[i]; if(L){ L.solo=v>=0.5; saveState(); syncDeckSel(); } }
+      }};
+  }
+  m=/^clip(\d+)\.(\d+)$/.exec(id);
+  if(m){ const i=+m[1],k=+m[2]; return {label:'Fire '+LAYER_NAMES[i]+' clip '+(k+1),
+    kind:'trigger', get:()=>0, set:v=>{ if(v>=0.5) fireClip(i,k); }}; }
+  m=/^col(\d+)$/.exec(id);
+  if(m){ const k=+m[1]; return {label:'Fire column '+(k+1),kind:'trigger',
+    get:()=>0, set:v=>{ if(v>=0.5) fireColumn(k); }}; }
+  if(PARAMS[id]){
+    const kind=ctrlKind(id);
+    return {label:PARAMS[id].label, kind:kind, nopts:ctrlNopts(id),
+      get:()=>ctrlGetValue(id),
+      set:v=>setParam(id, kind==='toggle'?(v>=0.5?1:0):clamp(v,0,1))};
+  }
+  return null;
+}
+function defaultKeyMode(id){
+  const kind=ctrlKind(id);
+  if(kind==='trigger') return 'trigger';
+  if(kind==='toggle') return 'toggle';
+  if(kind==='discrete') return 'cycle';
+  return 'step+';
+}
+function modesForKind(kind){
+  if(kind==='trigger') return ['trigger','momentary','toggle','set100'];
+  return KEY_MODES.map(m=>m[0]);
+}
+function applyKeyBinding(b, isDown){
+  const c=ctrlFor(b.id); if(!c) return false;
+  const mode=b.mode||defaultKeyMode(b.id);
+  const ck=comboKey(b);
+  if(!isDown){
+    if(mode==='momentary'&&_keyMomentary[ck]!==undefined){
+      const prev=_keyMomentary[ck]; delete _keyMomentary[ck];
+      c.set(prev);
+    }
+    return true;
+  }
+  const cur=ctrlGetValue(b.id);
+  switch(mode){
+    case 'trigger': c.set(1); break;
+    case 'toggle': c.set(cur>=0.5?0:1); break;
+    case 'cycle': {
+      const n=(ctrlKind(b.id)==='discrete')?ctrlNopts(b.id):21;
+      const idx=Math.round(cur*(n-1));
+      c.set(((idx+1)%n)/(n-1));
+      break;
+    }
+    case 'step+': c.set(clamp(cur+0.05,0,1)); break;
+    case 'step-': c.set(clamp(cur-0.05,0,1)); break;
+    case 'set0': c.set(0); break;
+    case 'set100': c.set(1); break;
+    case 'momentary':
+      if(_keyMomentary[ck]===undefined) _keyMomentary[ck]=cur;
+      c.set(1);
+      break;
+    default: c.set(1);
+  }
+  return true;
+}
+function setKeyLearn(armed){
+  if(armed&&learnArmed) setLearn(false);
+  keyLearnArmed=armed;
+  if(!armed){
+    pendingKeyCtrl=null;
+    document.querySelectorAll('.kb-pending').forEach(e=>e.classList.remove('kb-pending'));
+  }
+  document.body.classList.toggle('keylearn',armed);
+  const b1=$('btnKeyLearn'); if(b1) b1.classList.toggle('on', armed);
+  const b2=$('btnKeyLearn2'); if(b2) b2.classList.toggle('on', armed);
+  if(armed) keyStatus('learn armed — click a control, then press a key', true);
+  else keyStatus(ensureKeys().length?ensureKeys().length+' binding(s)':'no bindings');
+}
+function bindKey(id, combo){
+  ensureKeys();
+  const ck=comboKey(combo);
+  const old=S.keys.find(b=>comboKey(b)===ck);
+  S.keys=S.keys.filter(b=>comboKey(b)!==ck);
+  const nb={code:combo.code, ctrl:combo.ctrl, alt:combo.alt, shift:combo.shift,
+    meta:combo.meta, id:id, mode:defaultKeyMode(id)};
+  S.keys.push(nb);
+  saveState(); renderKeyList(); refreshKeyMarkers();
+  let msg=prettyCombo(nb)+' -> '+ctrlLabel(id);
+  if(old&&old.id!==id) msg+=' (replaced '+ctrlLabel(old.id)+')';
+  const col=builtinCollision(nb);
+  if(col) msg+=' — overrides '+col;
+  keyStatus(msg);
+  return nb;
+}
+function renderKeyList(){
+  const host=$('keylist'); if(!host) return;
+  ensureKeys();
+  host.innerHTML='';
+  const cnt=$('keyCount'); if(cnt) cnt.textContent=S.keys.length?('('+S.keys.length+')'):'';
+  if(!S.keys.length){ host.appendChild(mkHint('No bindings yet.')); return; }
+  S.keys.forEach((b,idx)=>{
+    const row=document.createElement('div'); row.className='midrow';
+    row.appendChild(mkSpan('ml',ctrlLabel(b.id)));
+    row.appendChild(mkSpan('cc keycc',prettyCombo(b)));
+    const ms=document.createElement('select');
+    ms.className='keymode'; ms.title='What this key does';
+    const allowed=modesForKind(ctrlKind(b.id));
+    KEY_MODES.forEach(([v,lab])=>{
+      if(allowed.indexOf(v)<0) return;
+      ms.appendChild(new Option(lab,v));
+    });
+    ms.value=(b.mode&&allowed.indexOf(b.mode)>=0)?b.mode:defaultKeyMode(b.id);
+    if(b.mode!==ms.value) b.mode=ms.value;
+    ms.addEventListener('change',()=>{
+      b.mode=ms.value; saveState();
+      keyStatus(prettyCombo(b)+' -> '+ctrlLabel(b.id)+' ('+ms.options[ms.selectedIndex].text+')');
+    });
+    row.appendChild(ms);
+    const x=document.createElement('button'); x.textContent='clear'; x.title='Remove this binding';
+    x.addEventListener('click',()=>{
+      S.keys.splice(idx,1); saveState(); renderKeyList(); refreshKeyMarkers();
+      if(!keyLearnArmed) keyStatus(S.keys.length?S.keys.length+' binding(s)':'no bindings');
+    });
+    row.appendChild(x);
+    host.appendChild(row);
+  });
+}
+/* Subtle marker on bound controls; survives rebuilds by reapplying after
+   deck/props/dashboard builds (called from those builders). */
+function refreshKeyMarkers(){
+  ensureKeys();
+  const byId={};
+  for(const b of S.keys){ (byId[b.id]=byId[b.id]||[]).push(prettyCombo(b)); }
+  document.querySelectorAll('[data-ctrl]').forEach(elm=>{
+    const id=elm.getAttribute('data-ctrl');
+    const combos=byId[id];
+    elm.classList.toggle('kb-bound', !!combos);
+    if(combos) elm.setAttribute('data-kb', combos.join(' '));
+    else elm.removeAttribute('data-kb');
+    if(elm.title!==undefined){
+      const base=elm.title.replace(/\s*\[Key: [^\]]*\]$/,'');
+      elm.title=combos?(base+' [Key: '+combos.join(', ')+']'):base;
+    }
+  });
+}
+function isTypingTarget(t, forLearn){
+  if(!t) return false;
+  if(t.isContentEditable) return true;
+  const tag=t.tagName;
+  if(tag==='TEXTAREA') return true;
+  if(tag==='SELECT') return !forLearn;
+  if(tag==='INPUT'){
+    const ty=(t.type||'text').toLowerCase();
+    if(forLearn&&(ty==='range'||ty==='checkbox'||ty==='radio'||ty==='button')) return false;
+    return true;
+  }
+  return false;
+}
+function keyLearnKeydown(e){
+  const combo=comboFromEvent(e);
+  if(isLearnCombo(combo)){
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    if(!e.repeat) setKeyLearn(!keyLearnArmed);
+    return;
+  }
+  if(e.code==='Escape'){
+    if(keyLearnArmed){
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      if(pendingKeyCtrl){
+        pendingKeyCtrl=null;
+        document.querySelectorAll('.kb-pending').forEach(x=>x.classList.remove('kb-pending'));
+        keyStatus('learn armed — click a control, then press a key', true);
+      }else setKeyLearn(false);
+      return;
+    }
+    if(learnArmed){
+      e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+      setLearn(false);
+      return;
+    }
+    return; /* normal Esc chain */
+  }
+  if(keyLearnArmed&&pendingKeyCtrl){
+    if(isTypingTarget(e.target,true)) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    if(e.repeat) return;
+    if(isModifierCode(e.code)) return; /* wait for the real key */
+    if(!e.code){ keyStatus('that key has no code — press another', true); return; }
+    if(isReservedCombo(combo)){
+      keyStatus(prettyCombo(combo)+' is reserved — press another key', true);
+      return;
+    }
+    const id=pendingKeyCtrl;
+    pendingKeyCtrl=null;
+    document.querySelectorAll('.kb-pending').forEach(x=>x.classList.remove('kb-pending'));
+    keyLearnArmed=false;
+    document.body.classList.remove('keylearn');
+    const b1=$('btnKeyLearn'); if(b1) b1.classList.remove('on');
+    const b2=$('btnKeyLearn2'); if(b2) b2.classList.remove('on');
+    bindKey(id, combo);
+    return;
+  }
+  /* runtime: bound keys win over built-ins and the Studio key handler */
+  if(isTypingTarget(e.target,false)) return;
+  ensureKeys();
+  const ck=comboKey(combo);
+  const b=S.keys.find(x=>comboKey(x)===ck);
+  if(!b) return;
+  const mode=b.mode||defaultKeyMode(b.id);
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  if(e.repeat&&mode!=='step+'&&mode!=='step-') return;
+  applyKeyBinding(b,true);
+}
+function keyLearnKeyup(e){
+  const combo=comboFromEvent(e);
+  ensureKeys();
+  const ck=comboKey(combo);
+  if(_keyMomentary[ck]===undefined) return;
+  const b=S.keys.find(x=>comboKey(x)===ck);
+  if(!b){ delete _keyMomentary[ck]; return; }
+  e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+  applyKeyBinding(b,false);
+}
+document.addEventListener('keydown',keyLearnKeydown,true);
+document.addEventListener('keyup',keyLearnKeyup,true);
 </script>
 <script>
 'use strict';
@@ -6505,9 +6918,9 @@ function paramRow(parent, id, short, step){
   const sl=document.createElement('input');
   sl.type='range'; sl.min=0; sl.max=1; sl.step=(step>0?step:0.001);
   sl.value=(S.params[id]!==undefined)?S.params[id]:def.def;
-  sl.setAttribute('data-ctrl',id); sl.title=def.label+' — click while MIDI Learn is armed to map';
+  sl.setAttribute('data-ctrl',id); sl.title=def.label+' — click while MIDI or Keyboard Learn is armed to map';
   sl.addEventListener('input',()=>setParam(id,parseFloat(sl.value),sl));
-  CTRLS[id]={set:v=>setParam(id,v), label:def.label};
+  CTRLS[id]={set:v=>setParam(id,v), label:def.label, kind:'continuous', get:()=>ctrlGetValue(id)};
   line.appendChild(sl);
   const vv=el('span','pval',def.fmt(sl.value)); vv.setAttribute('data-val',id);
   line.appendChild(vv);
@@ -6710,10 +7123,12 @@ function setPTab(name){
 }
 function selectLayer(i){
   if(window.placeTapLayer&&window.placeTapLayer(i)) return;
+  if(typeof clearFinderPreview==='function') clearFinderPreview();
   S.selLayer=i; S.sel={kind:'layer', i};
   syncDeckSel(); buildProps(); setPTab('layer'); saveState();
 }
 function selectClip(i,k){
+  if(typeof clearFinderPreview==='function') clearFinderPreview();
   S.selLayer=i; S.sel={kind:'clip', i:i, c:k};
   syncDeckSel(); buildProps(); setPTab('clip'); saveState();
 }
@@ -6724,7 +7139,10 @@ function ejectLayer(i){
   S.layers[i].ejected=true; S.fired[i]=null; saveState(); syncDeckSel();
 }
 /* fireClip: quantized trigger. fireClipNow: the immediate engine action. */
-function fireClip(i,k){ S.firedCol=null; quantizeFire(i,k); }
+function fireClip(i,k){
+  if(typeof clearFinderPreview==='function') clearFinderPreview();
+  S.firedCol=null; quantizeFire(i,k);
+}
 function fireClipNow(i,k){
   const src=S.clips[i][k];
   if(src===camIdx()) ensureCamera(); /* v1.9.24: webcam clips start the camera when fired */
@@ -6763,7 +7181,7 @@ function buildColHead(){
     t.title='Fire column '+(k+1)+' — one clip per layer (quantized to Beat Snap)';
     t.setAttribute('data-ctrl','col'+k);
     t.addEventListener('click',()=>fireColumn(k));
-    CTRLS['col'+k]={set:v=>{ if(v>=0.5) fireColumn(k); }, label:'Fire column '+(k+1)};
+    CTRLS['col'+k]={set:v=>{ if(v>=0.5) fireColumn(k); }, label:'Fire column '+(k+1), kind:'trigger', get:()=>0};
     host.appendChild(t);
   }
 }
@@ -6781,7 +7199,7 @@ function buildVFader(i){
   root.setAttribute('aria-label',LAYER_NAMES[i]+' Opacity');
   root.setAttribute('aria-valuemin','0');
   root.setAttribute('aria-valuemax','100');
-  root.title=LAYER_NAMES[i]+' Opacity — drag, or click while MIDI Learn is armed to map';
+  root.title=LAYER_NAMES[i]+' Opacity — drag, or click while MIDI or Keyboard Learn is armed to map';
   root.appendChild(el('div','vfad-track'));
   const fill=el('div','vfad-fill'); root.appendChild(fill);
   const han=el('div','vfad-handle'); root.appendChild(han);
@@ -6860,6 +7278,22 @@ function dropFxOnLayer(key,i){
   toast(fxInstLabel(inst)+' → '+LAYER_NAMES[i]);
   buildDeck();
   if(typeof refreshFxRack==='function') refreshFxRack();
+}
+/* Load a source into a clip cell (finder drag-drop + phone tap-to-place).
+   If that cell is the layer's fired clip, the new source takes over the
+   layer immediately — assigning alone left the old source playing, which
+   read as "the drop did nothing". */
+function assignSourceToClip(i,k,si){
+  if(!S.clips[i]||k<0||k>=S.clips[i].length) return false;
+  if(!(si>=0&&si<srcCount())) return false;
+  const wasFired=!!(S.fired&&S.fired[i]===k);
+  S.clips[i][k]=si;
+  if(S.clipBase&&S.clipBase[i]) S.clipBase[i][k]=null;
+  saveState(); buildDeck();
+  if(wasFired) fireClipNow(i,k);
+  selectClip(i,k);
+  toast(srcName(si)+' \u2192 '+LAYER_NAMES[i]+' clip '+(k+1)+(wasFired?' (live)':''));
+  return true;
 }
 function dropFxOnClip(key,i,k){
   ensureFxChains();
@@ -7052,7 +7486,7 @@ function buildDeck(){
     const fad=el('div','lfad');
     const op=buildVFader(i);
     const fv=el('span','fval',Math.round(((S.params['L'+i+'.op']!==undefined)?S.params['L'+i+'.op']:1)*100)+'%');
-    CTRLS['L'+i+'.op']={set:v=>setParam('L'+i+'.op',v), label:LAYER_NAMES[i]+' Opacity'};
+    CTRLS['L'+i+'.op']={set:v=>setParam('L'+i+'.op',v), label:LAYER_NAMES[i]+' Opacity', kind:'continuous', get:()=>ctrlGetValue('L'+i+'.op')};
     SYNC_FN['L'+i+'.op']=(elm,v)=>{ if(elm._vfPaint) elm._vfPaint(v); };
     const bs=document.createElement('select'); bs.className='lbsel'; bs.title='Mix mode (blend)';
     BLENDS.forEach((b,bi)=>bs.appendChild(new Option(b,bi))); bs.value=L.blend;
@@ -7067,9 +7501,9 @@ function buildDeck(){
     tr.type='range'; tr.min=0; tr.max=1; tr.step=0.01; tr.className='tsl';
     tr.value=(S.params[tid]!==undefined)?S.params[tid]:PARAMS[tid].def;
     tr.setAttribute('data-ctrl',tid);
-    tr.title=LAYER_NAMES[i]+' Transition — crossfade time when a clip fires (click while MIDI Learn is armed to map)';
+    tr.title=LAYER_NAMES[i]+' Transition — crossfade time when a clip fires (click while MIDI or Keyboard Learn is armed to map)';
     tr.addEventListener('input',()=>setParam(tid,parseFloat(tr.value),tr));
-    CTRLS[tid]={set:v=>setParam(tid,v), label:LAYER_NAMES[i]+' Transition'};
+    CTRLS[tid]={set:v=>setParam(tid,v), label:LAYER_NAMES[i]+' Transition', kind:'continuous', get:()=>ctrlGetValue(tid)};
     const tv=el('span','tval',PARAMS[tid].fmt(parseFloat(tr.value)));
     tv.setAttribute('data-val',tid);
     trw.appendChild(tr); trw.appendChild(tv);
@@ -7080,8 +7514,10 @@ function buildDeck(){
     grip.draggable=true;
     grip.addEventListener('dragstart',(e)=>{ e.dataTransfer.setData('text/hm-layer',String(i)); e.dataTransfer.effectAllowed='move'; });
     const nm=el('button','lname','L'+(i+1));
-    nm.title='Select layer (key '+(i+1)+') \u2014 double-click opens the node graph';
-    nm.title='Select layer (key '+(i+1)+') \u2014 double-click opens the node graph';
+    nm.setAttribute('data-ctrl','L'+i+'.select');
+    nm.title='Select layer (key '+(i+1)+') \u2014 double-click opens the node graph; click while MIDI or Keyboard Learn is armed to map';
+    CTRLS['L'+i+'.select']={set:((ii)=>v=>{ if(v>=0.5) selectLayer(ii); })(i),
+      label:LAYER_NAMES[i]+' Select', kind:'trigger', get:(()=>{ const ii=i; return ()=>S.selLayer===ii?1:0; })()};
     nm.addEventListener('click',()=>selectLayer(i));
     nm.addEventListener('dblclick',(e)=>{ e.stopPropagation(); if(typeof openNodes==='function') openNodes(i); });
     /* v1.4: FX drop target — drag FX from browser onto layer */
@@ -7095,12 +7531,24 @@ function buildDeck(){
         dropFxOnLayer(key,i);
       }
     });
-    const bX=el('button','tbtn bClr'+(L.ejected?' onB':''),'X'); bX.title='Eject layer clip';
+    const bX=el('button','tbtn bClr'+(L.ejected?' onB':''),'X');
+    bX.setAttribute('data-ctrl','L'+i+'.eject');
+    bX.title='Eject layer clip — click while MIDI or Keyboard Learn is armed to map';
     bX.addEventListener('click',()=>ejectLayer(i));
-    const bB=el('button','tbtn bByp'+(L.bypass?' onB':''),'B'); bB.title='Bypass layer (key B)';
+    CTRLS['L'+i+'.eject']={set:((ii)=>v=>{ if(v>=0.5) ejectLayer(ii); })(i),
+      label:LAYER_NAMES[i]+' Eject', kind:'trigger', get:(()=>{ const ii=i; return ()=>S.layers[ii]&&S.layers[ii].ejected?1:0; })()};
+    const bB=el('button','tbtn bByp'+(L.bypass?' onB':''),'B');
+    bB.setAttribute('data-ctrl','L'+i+'.bypass');
+    bB.title='Bypass layer (key B) — click while MIDI or Keyboard Learn is armed to map';
     bB.addEventListener('click',()=>toggleBypass(i));
-    const bS=el('button','tbtn bSolo'+(L.solo?' onS':''),'S'); bS.title='Solo layer';
+    CTRLS['L'+i+'.bypass']={set:((ii)=>v=>{ const LL=S.layers[ii]; if(LL&&LL.bypass!==(v>=0.5)) toggleBypass(ii); })(i),
+      label:LAYER_NAMES[i]+' Bypass', kind:'toggle', get:(()=>{ const ii=i; return ()=>S.layers[ii]&&S.layers[ii].bypass?1:0; })()};
+    const bS=el('button','tbtn bSolo'+(L.solo?' onS':''),'S');
+    bS.setAttribute('data-ctrl','L'+i+'.solo');
+    bS.title='Solo layer — click while MIDI or Keyboard Learn is armed to map';
     bS.addEventListener('click',()=>{ L.solo=!L.solo; saveState(); syncDeckSel(); });
+    CTRLS['L'+i+'.solo']={set:((ii)=>v=>{ const LL=S.layers[ii]; if(LL){ LL.solo=v>=0.5; saveState(); syncDeckSel(); } })(i),
+      label:LAYER_NAMES[i]+' Solo', kind:'toggle', get:(()=>{ const ii=i; return ()=>S.layers[ii]&&S.layers[ii].solo?1:0; })()};
     r1.appendChild(grip); r1.appendChild(nm); r1.appendChild(bX); r1.appendChild(bB); r1.appendChild(bS);
     if(window.HM_DEVICE&&HM_DEVICE.device==='phone'){
       /* v1.9.11: blend picker on the strip itself (the fader-column one is
@@ -7243,25 +7691,30 @@ function buildDeck(){
       });
       c.appendChild(th); c.appendChild(cnm);
       c.setAttribute('data-ctrl','clip'+i+'.'+k);
-      CTRLS['clip'+i+'.'+k]={set:((ii,kk)=>v=>{ if(v>=0.5) fireClip(ii,kk); })(i,k), label:'Fire '+LAYER_NAMES[i]+' clip '+(k+1)};
+      CTRLS['clip'+i+'.'+k]={set:((ii,kk)=>v=>{ if(v>=0.5) fireClip(ii,kk); })(i,k), label:'Fire '+LAYER_NAMES[i]+' clip '+(k+1), kind:'trigger', get:()=>0};
       c.addEventListener('contextmenu',(e)=>{ e.preventDefault(); showClipMenu(e.clientX,e.clientY,i,k); });
       /* v1.4: FX drop target — drag FX from browser onto clip */
-      c.addEventListener('dragover',(e)=>{ e.preventDefault(); if(dragClipCells){ e.dataTransfer.dropEffect='move'; c.classList.add('drophl'); } else { e.dataTransfer.dropEffect='copy'; c.classList.add('fxdrop'); } });
+      c.addEventListener('dragover',(e)=>{
+        const types=e.dataTransfer.types;
+        if(!dragClipCells&&!types.includes('text/hm-src')&&!types.includes('text/plain')&&!types.includes('Files')) return;
+        e.preventDefault();
+        if(dragClipCells){ e.dataTransfer.dropEffect='move'; c.classList.add('drophl'); }
+        else { e.dataTransfer.dropEffect='copy'; c.classList.add('fxdrop'); }
+      });
       c.addEventListener('dragleave',()=>{ c.classList.remove('fxdrop'); c.classList.remove('drophl'); });
       c.addEventListener('drop',(e)=>{
-        e.preventDefault(); c.classList.remove('fxdrop'); c.classList.remove('drophl');
+        e.preventDefault(); e.stopPropagation();
+        c.classList.remove('fxdrop'); c.classList.remove('drophl');
         if(dragClipCells){ const dc=dragClipCells; dragClipCells=null; moveClipsDrag(dc,i,k); return; }
         const data=e.dataTransfer.getData('text/plain');
         if(data&&data.indexOf('fx:')===0){
-          const key=data.slice(3);
-          dropFxOnClip(key,i,k);
+          dropFxOnClip(data.slice(3),i,k);
+          return;
         }
-        const src=e.dataTransfer.getData('text/hm-src');
-        if(src!==''&&!isNaN(parseInt(src,10))){
-          const si=parseInt(src,10);
-          S.clips[i][k]=si;
-          saveState(); buildDeck();
-          toast(srcName(si)+' → '+LAYER_NAMES[i]+' clip '+(k+1));
+        let src=e.dataTransfer.getData('text/hm-src');
+        if((src===''||src===null)&&data&&data.indexOf('hm-src:')===0) src=data.slice(7);
+        if(src!==''&&src!==null&&!isNaN(parseInt(src,10))){
+          assignSourceToClip(i,k,parseInt(src,10));
         }
       });
       if((src!==null&&src!==undefined||base0)&&!(window.HM_DEVICE&&HM_DEVICE.device==='phone')){
@@ -7276,7 +7729,7 @@ function buildDeck(){
         });
         c.addEventListener('dragend',()=>{
           dragClipCells=null; c.classList.remove('dragsrc');
-          document.querySelectorAll('.clip.drophl').forEach(x=>x.classList.remove('drophl'));
+          document.querySelectorAll('.clip.drophl,.clip.fxdrop').forEach(x=>{ x.classList.remove('drophl'); x.classList.remove('fxdrop'); });
         });
       }
       grid.appendChild(c);
@@ -7290,9 +7743,13 @@ function buildDeck(){
   (S.groups||[]).forEach(g=>{ (g.layers||[]).forEach(li=>grouped.add(li)); });
   /* main deck drop target (drag here to ungroup) */
   const mainDeck=el('div','maindeck');
-  mainDeck.addEventListener('dragover',(e)=>{ e.preventDefault(); e.dataTransfer.dropEffect='move'; mainDeck.classList.add('gdrop'); });
+  mainDeck.addEventListener('dragover',(e)=>{
+    if(!e.dataTransfer.types.includes('text/hm-layer')) return;
+    e.preventDefault(); e.dataTransfer.dropEffect='move'; mainDeck.classList.add('gdrop');
+  });
   mainDeck.addEventListener('dragleave',()=>mainDeck.classList.remove('gdrop'));
   mainDeck.addEventListener('drop',(e)=>{
+    if(!e.dataTransfer.types.includes('text/hm-layer')) return;
     e.preventDefault(); mainDeck.classList.remove('gdrop');
     const li=e.dataTransfer.getData('text/hm-layer');
     if(li!==''&&!isNaN(parseInt(li,10))){
@@ -7310,9 +7767,13 @@ function buildDeck(){
   /* group containers with nested layers */
   (S.groups||[]).forEach((g,gi)=>{
     const gd=el('div','group');
-    gd.addEventListener('dragover',(e)=>{ e.preventDefault(); e.dataTransfer.dropEffect='move'; gd.classList.add('gdrop'); });
+    gd.addEventListener('dragover',(e)=>{
+      if(!e.dataTransfer.types.includes('text/hm-layer')) return;
+      e.preventDefault(); e.dataTransfer.dropEffect='move'; gd.classList.add('gdrop');
+    });
     gd.addEventListener('dragleave',()=>gd.classList.remove('gdrop'));
     gd.addEventListener('drop',(e)=>{
+      if(!e.dataTransfer.types.includes('text/hm-layer')) return;
       e.preventDefault(); gd.classList.remove('gdrop');
       const li=e.dataTransfer.getData('text/hm-layer');
       if(li!==''&&!isNaN(parseInt(li,10))){
@@ -7371,6 +7832,7 @@ function buildDeck(){
   });
   if(typeof refreshClipInspector==='function') refreshClipInspector();
   /* thumbnails: repaint cached pixels into the fresh canvases, queue the rest */
+  if(typeof refreshKeyMarkers==='function') refreshKeyMarkers();
   if(typeof queueThumbs==='function'){
     for(let qi=0;qi<numLayers();qi++) for(let qk=0;qk<8;qk++){
       const qs=S.clips[qi][qk];
@@ -7654,6 +8116,7 @@ function buildProps(){
       buildFxRack(fxhost,S.clipFx[i][k],()=>buildProps());
       host.appendChild(fxsec);
     }
+    if(typeof refreshKeyMarkers==='function') refreshKeyMarkers();
     return;
   }
   const i=Math.min(3,Math.max(0,sel.i||0)), L=S.layers[i];
@@ -7682,8 +8145,10 @@ function buildProps(){
   }
   const trow=el('div','krow');
   const bS=el('button','tbtn'+(L.solo?' onS':''),'Solo'); bS.title='Solo layer';
+  bS.setAttribute('data-ctrl','L'+i+'.solo');
   bS.addEventListener('click',()=>{ L.solo=!L.solo; saveState(); syncDeckSel(); buildProps(); });
   const bB=el('button','tbtn'+(L.bypass?' onB':''),'Bypass'); bB.title='Bypass layer (key B)';
+  bB.setAttribute('data-ctrl','L'+i+'.bypass');
   bB.addEventListener('click',()=>{ toggleBypass(i); buildProps(); });
   trow.appendChild(bS); trow.appendChild(bB); wrap.appendChild(trow);
   const p='L'+i+'.';
@@ -7909,7 +8374,7 @@ function discreteRow(parent,id,short,options,onChange){
   lab.addEventListener('dragstart',(e)=>{ e.dataTransfer.setData('text/hm-param',id); e.dataTransfer.effectAllowed='copy'; });
   line.appendChild(lab);
   const se=document.createElement('select'); se.className='dsel';
-  se.setAttribute('data-ctrl',id); se.title=def.label+' \u2014 click while MIDI Learn is armed to map';
+  se.setAttribute('data-ctrl',id); se.title=def.label+' \u2014 click while MIDI or Keyboard Learn is armed to map';
   options.forEach((o,oi)=>se.appendChild(new Option(o,oi)));
   se.value=String(discVal(id));
   se.addEventListener('change',()=>{
@@ -7918,7 +8383,7 @@ function discreteRow(parent,id,short,options,onChange){
     if(onChange) onChange(idx2);
   });
   SYNC_FN[id]=(elm,v)=>{ elm.value=String(Math.min(n-1,Math.round(v*(n-1)))); };
-  CTRLS[id]={set:v=>setParam(id,clamp(v,0,1)),label:def.label};
+  CTRLS[id]={set:v=>setParam(id,clamp(v,0,1)),label:def.label,kind:'discrete',nopts:n,get:()=>ctrlGetValue(id)};
   line.appendChild(se);
   const vv=el('span','pval',options[discVal(id)]); vv.setAttribute('data-val',id);
   line.appendChild(vv);
@@ -7936,11 +8401,11 @@ function toggleRow(parent,id,short){
   line.appendChild(lab);
   const ckw=el('span','ckrow');
   const ck=document.createElement('input'); ck.type='checkbox';
-  ck.setAttribute('data-ctrl',id); ck.title=def.label+' \u2014 click while MIDI Learn is armed to map';
+  ck.setAttribute('data-ctrl',id); ck.title=def.label+' \u2014 click while MIDI or Keyboard Learn is armed to map';
   ck.checked=((S.params[id]!==undefined)?S.params[id]:def.def)>=0.5;
   ck.addEventListener('change',()=>setParam(id,ck.checked?1:0,ck));
   SYNC_FN[id]=(elm,v)=>{ elm.checked=v>=0.5; };
-  CTRLS[id]={set:v=>setParam(id,v>=0.5?1:0),label:def.label};
+  CTRLS[id]={set:v=>setParam(id,v>=0.5?1:0),label:def.label,kind:'toggle',get:()=>ctrlGetValue(id)};
   ckw.appendChild(ck);
   line.appendChild(ckw);
   const vv=el('span','pval',ck.checked?'on':'off'); vv.setAttribute('data-val',id);
@@ -7979,7 +8444,9 @@ for(let _ri=0;_ri<numLayers();_ri++){
     if(_pid.indexOf(_rp)===0 && !CTRLS[_pid]){
       const _isTgl=PARAMS[_pid].fmt===clTglFmt;
       CTRLS[_pid]={set:v=>setParam(_pid,_isTgl?(v>=0.5?1:0):clamp(v,0,1)),
-                  label:PARAMS[_pid].label};
+                  label:PARAMS[_pid].label,
+                  kind:_isTgl?'toggle':((PARAMS[_pid].nopts>1)?'discrete':'continuous'),
+                  nopts:PARAMS[_pid].nopts||0, get:(()=>{ const pid=_pid; return ()=>ctrlGetValue(pid); })()};
     }
   });
 }
@@ -8200,10 +8667,23 @@ function buildCompTab(){
   mk.appendChild(bL2); mk.appendChild(bMc); bMi.appendChild(mk);
   bMi.appendChild(mkHint('Arm learn, click a slider, then wiggle a knob.'));
   const ml=el('div'); ml.id='midilist'; bMi.appendChild(ml);
+  /* keyboard mappings (v1.9.62) */
+  const sKb=el('details','sec');
+  const sumKb=el('summary'); sumKb.innerHTML='Keyboard Mappings <span class="x" id="keyCount"></span>'; sKb.appendChild(sumKb);
+  const bKb=el('div','secbody'); sKb.appendChild(bKb); host.appendChild(sKb);
+  const kk=el('div','krow');
+  const bK2=el('button',null,'Keyboard Learn'); bK2.id='btnKeyLearn2';
+  bK2.title='Keyboard learn (Ctrl+Shift+K)';
+  bK2.addEventListener('click',()=>setKeyLearn(!keyLearnArmed));
+  const bKc=el('button',null,'Clear all'); bKc.id='btnKeyClear';
+  bKc.addEventListener('click',()=>{ S.keys=[]; saveState(); renderKeyList(); refreshKeyMarkers(); if(!keyLearnArmed) keyStatus('no bindings'); });
+  kk.appendChild(bK2); kk.appendChild(bKc); bKb.appendChild(kk);
+  bKb.appendChild(mkHint('Ctrl+Shift+K, click a control, then press a key. Pick what each key does in the list.'));
+  const kl=el('div'); kl.id='keylist'; bKb.appendChild(kl);
   /* v1.9.14: shader plugin EDITOR removed (his call) - the .txt import
      pipeline (uniform scan -> auto knobs) is the keeper; it lives in the
      Sources browser now. The Plugin source keeps its saved code. */
-  buildMaster(); buildDashboard(); renderMidiList();
+  buildMaster(); buildDashboard(); renderMidiList(); renderKeyList(); refreshKeyMarkers();
 }
 /* ---------- browser: effects / sources ---------- */
 const FXLIST=[['feedback','Feedback'],['kaleido','Kaleidoscope'],['glitch','RGB Split / Glitch'],['twitch','Twitch'],['warp','Motion Warp'],['colorphase','Color Phase'],['mirror','Mirror'],['automask','Auto Mask'],['colorize','Colorize'],['bloompost','Bloom'],['grade','Grade']];
@@ -8306,6 +8786,9 @@ function buildFxBrowser(){
     const r=el('div','fxrow chainable');
     r.draggable=true;
     r.dataset.fxkey=def.key;
+    const pvTab=makePvTab('fx',def.key,def.name);
+    r.appendChild(pvTab);
+    if(pvTab.classList.contains('on')) r.classList.add('pvsel');
     const nm=el('span','fxn',def.name);
     nm.title='Drag onto a deck clip or layer header to add to its FX chain';
     r.appendChild(nm);
@@ -8314,6 +8797,9 @@ function buildFxBrowser(){
     r.addEventListener('dragstart',(e)=>{
       e.dataTransfer.setData('text/plain','fx:'+def.key);
       e.dataTransfer.effectAllowed='copy';
+    });
+    r.addEventListener('dragend',()=>{
+      document.querySelectorAll('.clip.fxdrop,.clip.drophl,.lname.fxdrop').forEach(x=>{ x.classList.remove('fxdrop'); x.classList.remove('drophl'); });
     });
     r.addEventListener('click',()=>{
       /* v1.9.50: click = add to what is ACTUALLY selected. This used
@@ -8330,11 +8816,11 @@ function buildFxBrowser(){
     r.title='Drag onto a clip/layer, or click to add to selected';
     host.appendChild(r);
   });
-  host.appendChild(mkHint('Drag effects onto deck clips/layers - or onto the Composition tab to build the composition chain.'));
+  host.appendChild(mkHint('Drag effects onto deck clips/layers, click to add to the selection, or tap a preview tab to preview it in the Preview Monitor.'));
 }
 function buildSrcBrowser(){
   const host=$('btab-src'); if(!host) return; host.innerHTML='';
-  host.appendChild(mkHint('Drag a source onto any clip to assign it. Import a .txt shader and its parameters become knobs automatically.'));
+  host.appendChild(mkHint('Drag a source onto any clip to load it there. Tap its preview tab to preview it in the Preview Monitor without loading it.'));
   const sb=el('button','srcrow');
   sb.appendChild(el('span','sdot'));
   sb.appendChild(el('span',null,'+ Import Shader (.txt)'));
@@ -8403,14 +8889,25 @@ function buildSrcBrowser(){
     inp.click();
   });
   host.appendChild(pb);
+  if(typeof pvFinder!=='undefined'&&pvFinder&&pvFinder.kind==='src'&&pvFinder.si>=srcCount())
+    clearFinderPreview();
   srcOptions().forEach((s,si)=>{
     const b=el('button','srcrow');
-    b.appendChild(el('span','sdot'));
-    b.appendChild(el('span',null,s));
-    b.title='Drag onto a clip to assign '+s;
+    const pvTab=makePvTab('src',si,s);
+    b.appendChild(pvTab);
+    if(pvTab.classList.contains('on')) b.classList.add('pvsel');
+    b.appendChild(el('span','srcname',s));
+    b.title='Drag onto a clip to load '+s+' there; preview tab previews it';
     b.dataset.srcIdx=si;
     b.draggable=true;
-    b.addEventListener('dragstart',(e)=>{ e.dataTransfer.setData('text/hm-src',String(si)); e.dataTransfer.effectAllowed='copy'; });
+    b.addEventListener('dragstart',(e)=>{
+      e.dataTransfer.setData('text/hm-src',String(si));
+      e.dataTransfer.setData('text/plain','hm-src:'+si);
+      e.dataTransfer.effectAllowed='copy';
+    });
+    b.addEventListener('dragend',()=>{
+      document.querySelectorAll('.clip.fxdrop,.clip.drophl').forEach(x=>{ x.classList.remove('fxdrop'); x.classList.remove('drophl'); });
+    });
     host.appendChild(b);
     if(si>=5&&si<5+S.imports.length){ /* imported shader: × removes it */
       const x=el('button','srcdel','\u2715');
@@ -8444,6 +8941,16 @@ function drawPreview(){
 }
 function updatePvLabel(){
   const lab=$('pvlab'); if(!lab) return;
+  if(typeof pvFinder!=='undefined'&&pvFinder){
+    if(pvFinder.kind==='src'){
+      lab.textContent='Preview Monitor \u2014 '+srcName(pvFinder.si)+' (finder)';
+    }else{
+      const def=FXDEFS.find(f=>f.key===pvFinder.key);
+      lab.textContent='Preview Monitor \u2014 '+(def?def.name:pvFinder.key)+
+        ' over '+srcName(finderBaseSrc().src)+' (finder)';
+    }
+    return;
+  }
   const sel=S.sel||{kind:'layer',i:0};
   if(sel.kind==='clip'){
     const src=S.clips[sel.i][sel.c];
@@ -8508,6 +9015,7 @@ function blitTargetFlipped(T,read,img){
 }
 function updatePreview(t){
   const cv=$('pv'); if(!cv||!cv.getContext) return;
+  if(typeof pvFinder!=='undefined'&&pvFinder){ renderFinderPreview(t,cv); return; }
   const sel=S.sel;
   const src=(sel&&sel.kind==='clip')?S.clips[sel.i][sel.c]:null;
   if(typeof src!=='number'){
@@ -8517,16 +9025,7 @@ function updatePreview(t){
   const i=Math.min(3,Math.max(0,sel.i|0));
   if(!pvT){ pvT=makeTarget8(480,270); pvRead=new Uint8Array(480*270*4); }
   renderClipSource(i,t,src,pvT);
-  if(cv.width!==320) cv.width=320;
-  if(cv.height!==180) cv.height=180;
-  if(!pvOff){ pvOff=document.createElement('canvas'); pvOff.width=480; pvOff.height=270; }
-  const og=pvOff.getContext('2d');
-  if(!pvImg) pvImg=og.createImageData(480,270);
-  blitTargetFlipped(pvT,pvRead,pvImg);
-  og.putImageData(pvImg,0,0);
-  if(!pvCtx) pvCtx=cv.getContext('2d');
-  pvCtx.drawImage(pvOff,0,0,320,180);
-  if(!pvLive){ pvLive=true; updatePvLabel(); }
+  blitPv(cv);
 }
 /* ---------- deck clip thumbnails ----------
    Every non-empty deck clip box shows a live snapshot of its actual visual,
@@ -8600,6 +9099,174 @@ function pumpThumbs(t,n){
     }catch(err){ /* failed shader: keep the dark box, never break the queue */ }
     done++;
   }
+}
+/* ---------- finder preview tabs (v1.9.62) ----------
+   Browser rows read like horizontal clip cells: a little 16:9 preview tab
+   beside the name. Selecting the tab previews that source/effect LIVE in
+   the Preview Monitor only — nothing loads, fires, or touches Output.
+   Session-only override; selecting/firing a clip or layer clears it. */
+let pvFinder=null; /* {kind:'src',si} | {kind:'fx',key,inst} */
+const finderThumbCache={};  /* key -> ImageData (THW x THH) */
+const finderThumbQueue=[];  /* {key,src,fx} amortized, 1/frame */
+const finderThumbQueued={};
+function finderCtxLayer(){
+  const sel=S.sel;
+  const i=(sel&&typeof sel.i==='number')?sel.i:(S.selLayer||0);
+  return Math.min(3,Math.max(0,i|0));
+}
+function finderBaseSrc(){
+  const sel=S.sel;
+  if(sel&&sel.kind==='clip'){
+    const s=S.clips[sel.i]&&S.clips[sel.i][sel.c];
+    if(typeof s==='number') return {i:Math.min(3,Math.max(0,sel.i|0)), src:s};
+  }
+  const i=finderCtxLayer();
+  const k=S.fired?S.fired[i]:null;
+  if(k!==null&&k!==undefined&&S.clips[i]&&typeof S.clips[i][k]==='number')
+    return {i:i, src:S.clips[i][k]};
+  return {i:i, src:2}; /* Nebula: lively base that shows FX well */
+}
+function setFinderPreview(pv){
+  pvFinder=pv;
+  document.querySelectorAll('.pvtab').forEach(tab=>{
+    const on=!!pv&&((pv.kind==='src'&&tab.dataset.pvSrc!==undefined&&+tab.dataset.pvSrc===pv.si)||
+      (pv.kind==='fx'&&tab.dataset.pvFx===pv.key));
+    tab.classList.toggle('on',on);
+    const row=tab.closest('.srcrow,.fxrow');
+    if(row) row.classList.toggle('pvsel',on);
+  });
+  updatePvLabel();
+  if(!pv&&pvLive){ pvLive=false; drawPreview(); updatePvLabel(); }
+}
+function clearFinderPreview(){ if(pvFinder) setFinderPreview(null); }
+function toggleFinderPreview(pv){
+  if(pvFinder&&pvFinder.kind===pv.kind&&
+     ((pv.kind==='src'&&pvFinder.si===pv.si)||(pv.kind==='fx'&&pvFinder.key===pv.key))){
+    setFinderPreview(null);
+    return;
+  }
+  if(pv.kind==='fx'&&!pv.inst) pv.inst=makeFxInst(pv.key);
+  setFinderPreview(pv);
+}
+/* The little tab itself: mini snapshot canvas + eye mark. Click previews
+   only — never drags, never arms phone place, never adds/loads. */
+function makePvTab(kind, ident, label){
+  const tab=el('span','pvtab');
+  if(kind==='src') tab.dataset.pvSrc=ident; else tab.dataset.pvFx=ident;
+  tab.title='Preview '+label+' in the Preview Monitor (does not load or fire it)';
+  tab.setAttribute('role','button');
+  tab.setAttribute('aria-label','Preview '+label);
+  const cv=document.createElement('canvas');
+  cv.className='pvthumb'; cv.width=96; cv.height=54;
+  tab.appendChild(cv);
+  const eye=el('span','pveye','\u25B6');
+  tab.appendChild(eye);
+  const on=!!pvFinder&&pvFinder.kind===kind&&
+    ((kind==='src'&&pvFinder.si===ident)||(kind==='fx'&&pvFinder.key===ident));
+  if(on){ tab.classList.add('on'); }
+  tab.addEventListener('pointerdown',(e)=>{ e.stopPropagation(); e.preventDefault(); });
+  tab.addEventListener('mousedown',(e)=>{ e.stopPropagation(); e.preventDefault(); });
+  tab.addEventListener('dragstart',(e)=>{ e.preventDefault(); e.stopPropagation(); });
+  tab.addEventListener('click',(e)=>{
+    e.preventDefault(); e.stopPropagation();
+    toggleFinderPreview(kind==='src'?{kind:'src',si:ident}:{kind:'fx',key:ident});
+  });
+  queueFinderThumb(kind,ident,cv);
+  return tab;
+}
+function finderThumbKey(kind,ident){
+  return kind==='src'?('src:'+ident+':'+srcName(ident)):('fx:'+ident);
+}
+function queueFinderThumb(kind,ident,cv){
+  const key=finderThumbKey(kind,ident);
+  const cached=finderThumbCache[key];
+  if(cached){ paintFinderThumb(cv,cached); return; }
+  if(finderThumbQueued[key]) return;
+  finderThumbQueued[key]=true;
+  finderThumbQueue.push({key:key,kind:kind,ident:ident});
+}
+function paintFinderThumb(cv,img){
+  try{
+    const off=document.createElement('canvas'); off.width=img.width; off.height=img.height;
+    off.getContext('2d').putImageData(img,0,0);
+    cv.getContext('2d').drawImage(off,0,0,cv.width,cv.height);
+  }catch(e){}
+}
+function pumpFinderThumbs(t){
+  if(!finderThumbQueue.length) return;
+  if(!thT){ thT=makeTarget8(THW,THH); thRead=new Uint8Array(THW*THH*4); }
+  const q=finderThumbQueue.shift();
+  delete finderThumbQueued[q.key];
+  try{
+    const i=finderCtxLayer();
+    const _byp=S.layers[i]&&S.layers[i].bypass;
+    const _graph=S.graphs&&S.graphs[i];
+    const _hold=camHold;
+    if(S.layers[i]) S.layers[i].bypass=false;
+    if(S.graphs) S.graphs[i]=null;
+    camHold=true; /* a thumbnail never prompts for the camera */
+    try{
+      gl.bindFramebuffer(gl.FRAMEBUFFER,thT.fb);
+      gl.viewport(0,0,thT.w,thT.h);
+      gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+      if(q.kind==='src'){
+        renderClipSource(i,t,q.ident,thT);
+      }else{
+        renderClipSource(i,t,2,thT); /* Nebula base */
+        const inst=makeFxInst(q.ident);
+        if(inst) applyFxChain(thT,[inst],t);
+      }
+    }finally{
+      if(S.layers[i]) S.layers[i].bypass=_byp;
+      if(S.graphs) S.graphs[i]=_graph;
+      camHold=_hold;
+    }
+    if(!thImg){
+      const off=document.createElement('canvas'); off.width=THW; off.height=THH;
+      thImg=off.getContext('2d').createImageData(THW,THH);
+    }
+    blitTargetFlipped(thT,thRead,thImg);
+    const copy=new ImageData(new Uint8ClampedArray(thImg.data),THW,THH);
+    finderThumbCache[q.key]=copy;
+    document.querySelectorAll('.pvtab').forEach(tab=>{
+      const match=(q.kind==='src'&&tab.dataset.pvSrc!==undefined&&+tab.dataset.pvSrc===q.ident)||
+        (q.kind==='fx'&&tab.dataset.pvFx===q.ident);
+      if(match){ const cv=tab.querySelector('.pvthumb'); if(cv) paintFinderThumb(cv,copy); }
+    });
+  }catch(err){ /* a failed thumb keeps the dark tab; never break the queue */ }
+}
+function blitPv(cv){
+  if(cv.width!==320) cv.width=320;
+  if(cv.height!==180) cv.height=180;
+  if(!pvOff){ pvOff=document.createElement('canvas'); pvOff.width=480; pvOff.height=270; }
+  const og=pvOff.getContext('2d');
+  if(!pvImg) pvImg=og.createImageData(480,270);
+  blitTargetFlipped(pvT,pvRead,pvImg);
+  og.putImageData(pvImg,0,0);
+  if(!pvCtx) pvCtx=cv.getContext('2d');
+  pvCtx.drawImage(pvOff,0,0,320,180);
+  if(!pvLive){ pvLive=true; updatePvLabel(); }
+}
+function renderFinderPreview(t,cv){
+  if(!pvT){ pvT=makeTarget8(480,270); pvRead=new Uint8Array(480*270*4); }
+  const _hold=camHold;
+  camHold=true; /* finder preview never prompts for the camera */
+  try{
+    gl.bindFramebuffer(gl.FRAMEBUFFER,pvT.fb);
+    gl.viewport(0,0,pvT.w,pvT.h);
+    gl.clearColor(0,0,0,1); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    if(pvFinder.kind==='src'){
+      renderClipSource(finderCtxLayer(),t,pvFinder.si,pvT);
+    }else{
+      const base=finderBaseSrc();
+      renderClipSource(base.i,t,base.src,pvT);
+      if(!pvFinder.inst) pvFinder.inst=makeFxInst(pvFinder.key);
+      if(pvFinder.inst) applyFxChain(pvT,[pvFinder.inst],t);
+    }
+  }finally{ camHold=_hold; }
+  blitPv(cv);
 }
 /* ---------- master bar (v1.9.15): lives inside the Output panel ----------
    BPM / shader speed / hue / strobe / blackout types / master fader - the
@@ -8832,9 +9499,10 @@ function buildDashboard(){
       for(const k in S.assigns){ if(S.assigns[k]&&S.assigns[k].m===m){ S.assigns[k].m=-1; n++; } }
       saveState(); buildDashboard(); buildProps();
     });
-    CTRLS['macro'+m]={set:v=>{ setMacro(m,v,d); d.style.setProperty('--v',S.macros[m].val); }, label:'Dial '+(m+1)+' ('+S.macros[m].label+')'};
+    CTRLS['macro'+m]={set:v=>{ setMacro(m,v,d); d.style.setProperty('--v',S.macros[m].val); }, label:'Dial '+(m+1)+' ('+S.macros[m].label+')', kind:'continuous', get:(()=>{ const mm=m; return ()=>S.macros[mm].val; })()};
     host.appendChild(d);
   }
+  if(typeof refreshKeyMarkers==='function') refreshKeyMarkers();
 }
 function syncMacroLabels(){
   const spots=document.querySelectorAll('#pmacros .pmacro .ml');
@@ -9911,6 +10579,16 @@ function removeImport(k){
     if(si===dead) m.id=null; else if(si>dead) m.id='SH'+(si-1)+'.'+mm[2];
   }
   S.midi=S.midi.filter(m=>m.id);
+  if(Array.isArray(S.keys)){ /* keyboard bindings remap with the shift too */
+    for(const b of S.keys){
+      const mm=/^SH(\d+)\.(.+)$/.exec(b.id||'');
+      if(!mm) continue;
+      const si=+mm[1];
+      if(si===dead) b.id=null; else if(si>dead) b.id='SH'+(si-1)+'.'+mm[2];
+    }
+    S.keys=S.keys.filter(b=>b.id);
+  }
+  if(typeof clearFinderPreview==='function') clearFinderPreview();
   for(let k2=0;k2<S.imports.length;k2++) registerImportParams(5+k2);
   buildDeck(); buildSrcBrowser(); buildProps(); saveState();
   shtoast('Removed import "'+nm+'"');
@@ -10063,7 +10741,7 @@ function snapshot(){
     clips:S.clips, fired:S.fired,
     decks:S.decks, deckIdx:S.deckIdx, autopilot:S.autopilot,
     postBypass:S.postBypass, strobeOn:S.strobeOn, strobeMode:S.strobeMode, strobeDiv:S.strobeDiv, beatSync:S.beatSync,
-    bpm:S.bpm, snap:S.snap||'bar', macros:S.macros, pluginCode:S.pluginCode, pluginUniforms:S.pluginUniforms, imports:S.imports, midi:S.midi,
+    bpm:S.bpm, snap:S.snap||'bar', macros:S.macros, pluginCode:S.pluginCode, pluginUniforms:S.pluginUniforms, imports:S.imports, midi:S.midi, keys:(Array.isArray(S.keys)?S.keys:[]),
     bltype:S.bltype||'black', ghue:S.ghue||0, gspeed:(S.gspeed===undefined?1:S.gspeed), gspeedMin:S.gspeedMin, gspeedMax:S.gspeedMax,
     mods:S.mods, graphs:S.graphs, slices:S.slices
   }));
@@ -10103,6 +10781,7 @@ function applySnapshot(snap){
   S.macros=(snap.macros||d.macros).map((m,i)=>({label:(m&&m.label)||('M'+(i+1)), val:clamp(+((m&&m.val)||0),0,1)}));
   while(S.macros.length<8) S.macros.push({label:'M'+(S.macros.length+1), val:0.5});
   S.midi=Array.isArray(snap.midi)?snap.midi:[];
+  S.keys=(typeof sanitizeKeys==='function')?sanitizeKeys(snap.keys):(Array.isArray(snap.keys)?snap.keys:[]);
   S.mods=sanitizeMods(snap.mods);
   S.graphs=sanitizeGraphs(snap.graphs); ensureAllGraphs(); /* v1.3: node graphs */
   if(Array.isArray(snap.pluginUniforms)) S.pluginUniforms=snap.pluginUniforms;
@@ -10512,8 +11191,14 @@ function wireStatic(){
       try{
         const data=JSON.parse(r.result);
         if(!data._hmProject||!data.state) throw new Error('Not a HoloMapper project');
-        /* load state, then rebuild everything */
+        /* load state, then rebuild everything; LS_KEYS/LS_MIDI would
+           otherwise override the imported bindings on reload */
         localStorage.setItem(LS_STATE,JSON.stringify(data.state));
+        try{
+          if(Array.isArray(data.state.keys)) localStorage.setItem(LS_KEYS,JSON.stringify(data.state.keys));
+          else localStorage.removeItem(LS_KEYS);
+          if(Array.isArray(data.state.midi)) localStorage.setItem(LS_MIDI,JSON.stringify(data.state.midi));
+        }catch(e2){}
         location.reload();
       }catch(e){ showErr('Import failed: '+e.message); }
     };
@@ -10578,6 +11263,7 @@ function wireStatic(){
   }));
   /* top bar */
   $('btnLearn').addEventListener('click',()=>setLearn(!learnArmed));
+  { const bk=$('btnKeyLearn'); if(bk) bk.addEventListener('click',()=>setKeyLearn(!keyLearnArmed)); }
   $('btnAudio').addEventListener('click',toggleAudio);
   $('btnOutWin').addEventListener('click',openOutputWindow);
   const _ow2=$('btnOutWin2'); if(_ow2) _ow2.addEventListener('click',openOutputWindow);
@@ -10596,15 +11282,25 @@ function wireStatic(){
     if(Date.now()-last>90000){ try{ sessionStorage.setItem('hm.glloss',String(Date.now())); }catch(e){} location.reload(); }
   });
   $('btnCtxReload').addEventListener('click',()=>location.reload());
-  /* MIDI learn: pointerdown capture so the click selects without moving the slider */
+  /* MIDI/keyboard learn: pointerdown capture so the click selects the
+     control without moving the slider / firing the clip / toggling */
   document.addEventListener('pointerdown',(e)=>{
-    if(!learnArmed) return;
+    if(!learnArmed&&!(typeof keyLearnArmed!=='undefined'&&keyLearnArmed)) return;
     const t=e.target && e.target.closest ? e.target.closest('[data-ctrl]') : null;
     if(!t) return;
     e.preventDefault(); e.stopPropagation();
-    pendingCtrl=t.getAttribute('data-ctrl');
-    const c=CTRLS[pendingCtrl];
-    midiStatus('wiggle a knob for "'+(c?c.label:pendingCtrl)+'"\u2026', true);
+    const id=t.getAttribute('data-ctrl');
+    if(typeof keyLearnArmed!=='undefined'&&keyLearnArmed){
+      pendingKeyCtrl=id;
+      document.querySelectorAll('.kb-pending').forEach(x=>x.classList.remove('kb-pending'));
+      t.classList.add('kb-pending');
+      if(document.activeElement&&document.activeElement.blur) document.activeElement.blur();
+      keyStatus('press a key for "'+ctrlLabel(id)+'"\u2026', true);
+    }else{
+      pendingCtrl=id;
+      const c=CTRLS[pendingCtrl];
+      midiStatus('wiggle a knob for "'+(c?c.label:pendingCtrl)+'"\u2026', true);
+    }
   },true);
   /* keyboard */
   document.addEventListener('keydown',(e)=>{
@@ -12828,6 +13524,7 @@ function loop(){
   if(!neOpen && now-_pvLast>=0.066){ _pvLast=now; updatePreview(gt); } /* ~15fps, frame-rate independent (v1.9.37) */
   /* deck thumbnails: amortized — 2 renders/frame max until the queue drains,
      zero per-frame cost afterwards */
+  if(!neOpen && typeof finderThumbQueue!=='undefined' && finderThumbQueue.length) pumpFinderThumbs(gt);
   if(!neOpen && thumbQueue.length){
     const isPhone=window.HM_DEVICE&&HM_DEVICE.device==='phone';
     /* on phone, thumbnails yield to the main output when struggling */
@@ -12873,9 +13570,11 @@ function init(){
   if(!Array.isArray(S.fired)||S.fired.length!==4) S.fired=[null,null,null,null];
   if(!S.sel||typeof S.sel.i!=='number') S.sel={kind:'layer',i:0};
   for(let i=0;i<numLayers();i++){ S.params['L'+i+'.src']=S.layers[i].src/Math.max(1,srcCount()-1); syncFiredToSrc(i); }
+  if(typeof sanitizeKeys==='function') S.keys=sanitizeKeys(S.keys);
   buildDeck(); buildProps(); buildCompTab();
   buildFxBrowser(); buildSrcBrowser();
   buildPerform();
+  if(typeof keyStatus==='function') keyStatus(S.keys.length?S.keys.length+' binding(s)':'no bindings');
   refreshPresetSel();
   syncTopToggles();
   drawPreview(); syncTransport();
@@ -13698,8 +14397,7 @@ window.placeTap=(i,k)=>{
   const pm=placeMode; disarmPlace();
   if(pm.kind==='fx'){ dropFxOnClip(pm.key,i,k); }
   else{
-    S.clips[i][k]=pm.si; saveState(); buildDeck();
-    toast(srcName(pm.si)+' \u2192 '+LAYER_NAMES[i]+' clip '+(k+1));
+    assignSourceToClip(i,k,pm.si);
   }
   return true;
 };
@@ -13714,6 +14412,7 @@ document.addEventListener('click',(e)=>{
   if(!isPhoneDev()) return;
   if(e.target.closest('#btnBrowse')||e.target.closest('#placebar')) return;
   if(e.target.closest('.srcdel')) return;
+  if(e.target.closest('.pvtab')) return;
   if(placeMode&&e.target.closest('.compfxsec')){
     e.stopPropagation();
     window.placeTapComp();
