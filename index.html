@@ -930,7 +930,7 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
     <tr><td class="k">P / ESC</td><td>Enter / exit PERFORM mode</td></tr>
     <tr><td class="k">M</td><td>Arm / disarm MIDI learn</td></tr>
     <tr><td class="k">Ctrl+Shift+K</td><td>Arm / disarm keyboard learn</td></tr>
-    <tr><td class="k">1 &ndash; 4</td><td>Select layer</td></tr>
+    <tr><td class="k">1 &ndash; 8</td><td>Select layer</td></tr>
     <tr><td class="k">N / double-click layer name</td><td>Open layer node graph</td></tr>
     <tr><td class="k">ESC (in graph)</td><td>Back to deck</td></tr>
     <tr><td class="k">B</td><td>Bypass selected layer</td></tr>
@@ -1489,7 +1489,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.63';
+const APP_VERSION='1.9.64';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -2054,7 +2054,7 @@ function defaultState(){
     ],
     clips:defaultClips(), fired:Array(MAX_LAYERS).fill(null), snap:'bar',
     decks:[{name:'SOURCES',clips:defaultClips()},{name:'HOLOWATTS',clips:defaultClips()}],
-    deckIdx:0, autopilot:false,
+    deckIdx:0, autopilot:false, followSel:true,
     params:params, assigns:{}, mods:{},
     postBypass:{feedback:false, kaleido:true, glitch:true, mirror:true, automask:true, colorize:true, bloompost:true},
     strobeOn:false, strobeMode:'hz', strobeDiv:2, beatSync:false, bpm:120, blackout:false, knobSmooth:0,
@@ -2087,6 +2087,7 @@ try{
   const kraw = localStorage.getItem(LS_KEYS);
   if(kraw){ const kk=JSON.parse(kraw); if(Array.isArray(kk)) S.keys=kk; }
   if(!Array.isArray(S.keys)) S.keys=[];
+  if(typeof S.followSel!=='boolean') S.followSel=true;
   /* rebind S.clips to the active deck (decks may come from saved state) */
   if(!Array.isArray(S.decks)||!S.decks.length||!S.decks.every(dk=>dk&&typeof dk.name==='string'&&validClips(dk.clips)))
     S.decks=[{name:'SOURCES',clips:defaultClips()},{name:'HOLOWATTS',clips:defaultClips()}];
@@ -2359,7 +2360,7 @@ function histApply(json, fromSync){
     if(vol.layerTime) S.layerTime=vol.layerTime;
     if(vol.impTime) S.impTime=vol.impTime;
     if(vol._frz) S._frz=vol._frz;
-    if(!fromSync){ pendingFires=[]; transX=[null,null,null,null]; }
+    if(!fromSync){ pendingFires=[]; transX=Array(MAX_LAYERS).fill(null); }
     rebindClips(); ensureFxChains(); ensureAllGraphs();
     if(JSON.stringify(S.imports||[])!==oldImports) recompileImports();
     if(typeof S.pluginCode==='string'&&S.pluginCode!==oldPlugin) compilePlugin(true);
@@ -2369,6 +2370,8 @@ function histApply(json, fromSync){
     if(nq!==oldQ){ qScaleIdx=nq; buildTargets(); }
     syncQualityUI();
     if(typeof sanitizeKeys==='function') S.keys=sanitizeKeys(S.keys);
+    if(typeof S.followSel!=='boolean') S.followSel=true;
+    if(followSelOn()) syncPropsFromSel();
     buildDeck(); buildProps(); buildCompTab(); buildFxBrowser(); buildSrcBrowser(); buildPerform();
     if(typeof renderMidiList==='function') renderMidiList();
     if(typeof renderKeyList==='function') renderKeyList();
@@ -3531,7 +3534,7 @@ function buildTargets(){
   postT=[makeTarget(RW,RH),makeTarget(RW,RH),makeTarget(RW,RH),makeTarget(RW,RH),makeTarget(RW,RH),makeTarget(RW,RH)];
   bloomT=[makeTarget(RW>>1,RH>>1),makeTarget(RW>>1,RH>>1)]; /* v1.2 bloom chain */
   transMixT=makeTarget(RW,RH); /* layer transition mix scratch */
-  transX=[null,null,null,null]; /* transitions don't survive a target rebuild */
+  transX=Array(MAX_LAYERS).fill(null); /* transitions don't survive a target rebuild */
   fbRead=0;
   const all=[...layerT,compT,...fbT,...postT,transMixT];
   if(all.some(t=>!t.ok)) showErr('A render target is framebuffer-incomplete — visuals may be broken.');
@@ -4296,7 +4299,7 @@ function m4mul(a,b){
 
 /* ---- per-layer instance buffers ---- */
 const clonerDirty=[true,true,true,true];
-let clInstBuf=[null,null,null,null], clInstRnd=[null,null,null,null], clInstCount=[0,0,0,0];
+let clInstBuf=Array(MAX_LAYERS).fill(null), clInstRnd=Array(MAX_LAYERS).fill(null), clInstCount=Array(MAX_LAYERS).fill(0);
 function clv(i,n){
   const id='L'+i+'.cl'+n;
   return PARAMS[id].map(eff(id));
@@ -4354,7 +4357,7 @@ function rebuildClonerInstances(i){
 }
 
 /* ---- per-layer flower geometry (v1.2): rebuilt when quantized flower params change ---- */
-const clFlowerDat=[null,null,null,null];
+const clFlowerDat=Array(MAX_LAYERS).fill(null);
 function flowerKey(i){
   const q=v=>Math.round(v*64);
   return [clv(i,'FPet'),q(clv(i,'FLen')),q(clv(i,'FWid')),q(clv(i,'FCurl')),
@@ -5459,8 +5462,8 @@ function applyLayerFxChains(i,t,T){
    frame the frozen outgoing frame eases into the live incoming render with a
    smoothstep. Never glitches, never black-frames: at trans=0 this whole path
    is skipped and behavior is exactly the old hard cut. */
-let transHoldT=[null,null,null,null]; /* per-layer {tex,fb,w,h}, lazy */
-let transX=[null,null,null,null];     /* per-layer {t0,dur} while transitioning */
+let transHoldT=Array(MAX_LAYERS).fill(null); /* per-layer {tex,fb,w,h}, lazy */
+let transX=Array(MAX_LAYERS).fill(null);     /* per-layer {t0,dur} while transitioning */
 let transMixT=null;                   /* scratch target for the mix pass */
 function snapTransHold(i){
   const L=layerT[i]; if(!L||!L.ok) return;
@@ -6610,7 +6613,7 @@ function builtinCollision(b){
     Delete:'Delete clear clips',Backspace:'Backspace clear clips'};
   if(plain[b.code]) return plain[b.code];
   if(b.code==='Slash') return '? help';
-  if(/^Digit[1-4]$/.test(b.code)) return '1-4 select layer';
+  if(/^Digit[1-8]$/.test(b.code)) return '1-8 select layer';
   return null;
 }
 /* ---- control kind / value: CTRLS metadata first, id-pattern fallback ---- */
@@ -7052,6 +7055,43 @@ function openModPopup(id, anchorBtn){
 function closeModPopup(){ const p=$('modpop'); if(p) p.remove(); }
 document.addEventListener('click',(e)=>{ const p=$('modpop'); if(p&&!p.contains(e.target)) closeModPopup(); });
 
+/* ---------- properties targets (v1.9.64) ----------
+   Layer/Clip property tabs display propsLayer/propsClip, decoupled from
+   S.sel. With "Properties follow selection" ON (default), selecting a
+   layer/clip retargets both tabs; OFF pins them where they are. */
+let propsLayer=0, propsClip={i:0,k:0};
+function followSelOn(){ return !S || S.followSel!==false; }
+function clampLayerIdx(i){ return Math.min(MAX_LAYERS-1, Math.max(0, i|0)); }
+function validPropsClipK(i,k){
+  const n=(S.clips&&S.clips[i])?S.clips[i].length:1;
+  return Math.min(Math.max(1,n)-1, Math.max(0,k|0));
+}
+function syncPropsToLayer(i,prevSel){
+  i=clampLayerIdx(i); propsLayer=i;
+  const f=S.fired?S.fired[i]:null;
+  let k;
+  if(f!==null&&f!==undefined) k=f;                                   /* fired clip */
+  else if(prevSel&&prevSel.kind==='clip'&&prevSel.i===i) k=prevSel.c; /* was selected */
+  else if(propsClip&&propsClip.i===i) k=propsClip.k;                  /* last shown */
+  else k=0;                                                           /* first slot */
+  propsClip={i:i, k:validPropsClipK(i,k)};
+}
+function syncPropsToClip(i,k){
+  i=clampLayerIdx(i); propsLayer=i;
+  propsClip={i:i, k:validPropsClipK(i,k)};
+}
+function syncPropsFromSel(){
+  const sel=S.sel;
+  if(sel&&sel.kind==='clip') syncPropsToClip(sel.i,sel.c);
+  else syncPropsToLayer(sel&&typeof sel.i==='number'?sel.i:(S.selLayer||0),null);
+}
+function validatePropsTargets(){
+  const maxI=Math.max(0,numLayers()-1);
+  propsLayer=Math.min(maxI,clampLayerIdx(propsLayer));
+  if(!propsClip||typeof propsClip.i!=='number') propsClip={i:propsLayer,k:0};
+  propsClip.i=Math.min(maxI,clampLayerIdx(propsClip.i));
+  propsClip.k=validPropsClipK(propsClip.i,propsClip.k);
+}
 /* ---------- layer cards ---------- */
 /* ================= RESOLUME-STYLE DECK =================
    4 layer strips x 8 clip slots. Clicking a clip fires its source on the
@@ -7067,7 +7107,7 @@ for(let i=0;i<MAX_LAYERS;i++){
     S.layers[ii].src=ni;
     if(ni===camIdx()) ensureCamera(); /* selecting Webcam requests permission */
     syncFiredToSrc(ii); syncDeckSel();
-    if(changed && S.sel && S.sel.kind==='layer' && S.sel.i===ii && $('propsel')) buildProps();
+    if(changed && propsLayer===ii) buildProps();
   })(i)];
 }
 function syncFiredToSrc(i){
@@ -7106,20 +7146,11 @@ function syncDeckSel(){
    selection - setPTab alone only flipped visibility, so tabs showed stale
    content (or nothing, e.g. Clip before any clip was ever selected). */
 function showPTab(name){
-  if(name==='layer'){
-    S.sel={kind:'layer', i:S.selLayer||0};
-    buildProps();
-  }else if(name==='clip'){
-    if(!(S.sel&&S.sel.kind==='clip')){
-      const i=S.selLayer||0;
-      const c=(S.fired&&S.fired[i]!==null&&S.fired[i]!==undefined)?S.fired[i]:0;
-      S.sel={kind:'clip', i:i, c:c};
-    }
-    buildProps();
-  }else if(name==='comp'){
-    buildCompTab();
-  }
-  setPTab(name); syncDeckSel(); saveState();
+  /* v1.9.64: tab click only SHOWS a tab. It never mutates selection;
+     both tabs are rebuilt from propsLayer/propsClip, so neither is stale. */
+  if(name==='comp') buildCompTab();
+  else buildProps();
+  setPTab(name); syncDeckSel();
 }
 function setPTab(name){
   document.querySelectorAll('#ptabbar button').forEach(b=>b.classList.toggle('on',b.dataset.ptab===name));
@@ -7128,13 +7159,24 @@ function setPTab(name){
 function selectLayer(i){
   if(window.placeTapLayer&&window.placeTapLayer(i)) return;
   if(typeof clearFinderPreview==='function') clearFinderPreview();
-  S.selLayer=i; S.sel={kind:'layer', i};
-  syncDeckSel(); buildProps(); setPTab('layer'); saveState();
+  const prev=S.sel;
+  S.selLayer=i; S.sel={kind:'layer', i:i};
+  syncDeckSel();
+  if(followSelOn()){
+    syncPropsToLayer(i,prev); buildProps(); setPTab('layer');
+    if(typeof openClipInspector==='function') openClipInspector(propsClip.i,propsClip.k);
+  }
+  saveState();
 }
 function selectClip(i,k){
   if(typeof clearFinderPreview==='function') clearFinderPreview();
   S.selLayer=i; S.sel={kind:'clip', i:i, c:k};
-  syncDeckSel(); buildProps(); setPTab('clip'); saveState();
+  syncDeckSel();
+  if(followSelOn()){
+    syncPropsToClip(i,k); buildProps(); setPTab('clip');
+    if(typeof openClipInspector==='function') openClipInspector(i,k);
+  }
+  saveState();
 }
 function toggleBypass(i){
   const L=S.layers[i]; L.bypass=!L.bypass; saveState(); syncDeckSel();
@@ -7336,7 +7378,7 @@ function setNumLayers(n){
   n=Math.min(MAX_LAYERS, Math.max(1, n));
   if(n===S.numLayers) return;
   S.numLayers=n;
-  if(S.selLayer>=n){ S.selLayer=n-1; S.sel={kind:'layer', i:n-1}; }
+  if(S.selLayer>=n){ S.selLayer=n-1; S.sel={kind:'layer', i:n-1}; if(followSelOn()) syncPropsFromSel(); }
   saveState(); buildDeck(); buildProps();
 }
 let clipClipboard=null; /* {mode:'copy'|'cut', clips:[{src, fx}]} */
@@ -7484,7 +7526,7 @@ function buildDeck(){
     st.addEventListener('click',(e)=>{
       if(e.target.closest('.vfad')) return;
       /* touching anywhere on the layer selects it */
-      if(!e.target.closest('.clip')){ selectLayer(i); closeClipInspector(); }
+      if(!e.target.closest('.clip')){ selectLayer(i); }
     });
     /* Chunky Resolume-style V fader on the strip's left edge (custom component) */
     const fad=el('div','lfad');
@@ -8070,12 +8112,11 @@ function buildClipParamSection(host,i,src){
   }
   host.appendChild(sec);
 }
-function buildProps(){
-  const sel=S.sel||{kind:'layer',i:0};
-  const host=$(sel.kind==='clip' ? 'ptab-clip' : 'ptab-layer');
+function buildPropsTab(kind){
+  const host=$(kind==='clip' ? 'ptab-clip' : 'ptab-layer');
   if(!host) return; host.innerHTML='';
-  if(sel.kind==='clip'){
-    const i=sel.i, k=sel.c, src=S.clips[i][k];
+  if(kind==='clip'){
+    const i=propsClip.i, k=propsClip.k, src=S.clips[i][k];
     const h=el('div','phead'); h.appendChild(el('span','ptitle','CLIP  '+LAYER_NAMES[i]+' \u00B7 '+(k+1)));
     host.appendChild(h);
     const wrap=el('div','psec');
@@ -8123,7 +8164,7 @@ function buildProps(){
     if(typeof refreshKeyMarkers==='function') refreshKeyMarkers();
     return;
   }
-  const i=Math.min(3,Math.max(0,sel.i||0)), L=S.layers[i];
+  const i=propsLayer, L=S.layers[i];
   const h=el('div','phead'); h.appendChild(el('span','ptitle','LAYER '+LAYER_NAMES[i])); host.appendChild(h);
   const wrap=el('div','psec'); host.appendChild(wrap);
   discreteRow(wrap,'L'+i+'.src','Source',srcOptions(),()=>buildProps());
@@ -8169,6 +8210,13 @@ function buildProps(){
   host.appendChild(fxsec);
   if((typeof layerStackActive==='function')&&layerStackActive(i))
     host.appendChild(mkHint('FX LAYER \u2014 this layer has no clip playing, so its FX stack processes the composite of the layers below it. Strength = this layer\u2019s fader + blend mode. Fire a clip here and the stack goes back to processing that clip.'));
+}
+function buildProps(){
+  validatePropsTargets();
+  if(typeof ensureFxChains==='function') ensureFxChains();
+  buildPropsTab('layer');
+  buildPropsTab('clip');
+  if(typeof refreshKeyMarkers==='function') refreshKeyMarkers();
 }
 /* ================= CLIP INSPECTOR — 6th dockable panel =================
    The Clip inspector is a first-class dock panel (default: right column under
@@ -8641,6 +8689,24 @@ function buildCompTab(){
   ckL.appendChild(ck); ckL.appendChild(document.createTextNode('BeatSync speeds'));
   krow.appendChild(ckL); bC.appendChild(krow);
   paramRow(bC,'P.master','Master');
+  /* settings (v1.9.64) */
+  const sSet=el('details','sec'); sSet.open=true;
+  const sumSet=el('summary'); sumSet.innerHTML='Settings <span class="x">properties</span>'; sSet.appendChild(sumSet);
+  const bSet=el('div','secbody'); sSet.appendChild(bSet); host.appendChild(sSet);
+  const ckFL=el('label','ck'); const ckF=document.createElement('input'); ckF.type='checkbox';
+  ckF.id='ckFollowSel'; ckF.checked=followSelOn();
+  ckF.title='Selecting a layer or clip updates Layer + Clip properties to match';
+  ckF.addEventListener('change',()=>{
+    S.followSel=ckF.checked; saveState();
+    if(S.followSel){
+      syncPropsFromSel(); buildProps();
+      setPTab(S.sel&&S.sel.kind==='clip'?'clip':'layer');
+      if(typeof openClipInspector==='function') openClipInspector(propsClip.i,propsClip.k);
+    }
+  });
+  ckFL.appendChild(ckF); ckFL.appendChild(document.createTextNode('Properties follow selection'));
+  bSet.appendChild(ckFL);
+  bSet.appendChild(mkHint('Selecting a layer or clip updates Layer + Clip properties to match. Off = properties stay pinned where they are.'));
   /* v1.9.13: fixed Post FX Chain section removed - the built Composition
      FX Chain above replaces it */
   /* master grade */
@@ -8728,12 +8794,14 @@ function fxInstLabel(inst){
   return def?def.name:inst.k;
 }
 function ensureFxChains(){
-  if(!Array.isArray(S.layerFx)) S.layerFx=[[],[],[],[]];
-  while(S.layerFx.length<4) S.layerFx.push([]);
-  if(!Array.isArray(S.clipFx)) S.clipFx=[[],[],[],[]].map(()=>Array.from({length:clipCount()},()=>[]));
+  if(!Array.isArray(S.layerFx)) S.layerFx=[];
+  while(S.layerFx.length<MAX_LAYERS) S.layerFx.push([]);
+  if(!Array.isArray(S.clipFx)) S.clipFx=[];
+  while(S.clipFx.length<MAX_LAYERS) S.clipFx.push(Array.from({length:clipCount()},()=>[]));
+  S.clipFx.forEach((row,i)=>{ if(!Array.isArray(row)) S.clipFx[i]=Array.from({length:clipCount()},()=>[]); });
   if(!Array.isArray(S.compFx)) S.compFx=[];
-  if(!Array.isArray(S.clipBase)) S.clipBase=[[],[],[],[]].map(()=>Array.from({length:clipCount()},()=>null));
-  while(S.clipBase.length<4) S.clipBase.push(Array.from({length:clipCount()},()=>null));
+  if(!Array.isArray(S.clipBase)) S.clipBase=[];
+  while(S.clipBase.length<MAX_LAYERS) S.clipBase.push(Array.from({length:clipCount()},()=>null));
   S.clipBase.forEach((row,i)=>{ if(!Array.isArray(row)) S.clipBase[i]=Array.from({length:clipCount()},()=>null); });
 }
 /* An EFFECT CLIP: an empty cell carrying a base FX instance. When fired, the
@@ -8960,7 +9028,7 @@ function updatePvLabel(){
     const src=S.clips[sel.i][sel.c];
     lab.textContent='Preview Monitor \u2014 '+LAYER_NAMES[sel.i]+' \u00b7 Clip '+(sel.c+1)+(src!==null&&src!==undefined?' ('+srcName(src)+')':' (empty)');
   } else {
-    lab.textContent='Preview Monitor \u2014 '+LAYER_NAMES[Math.min(3,Math.max(0,sel.i||0))];
+    lab.textContent='Preview Monitor \u2014 '+LAYER_NAMES[clampLayerIdx(sel.i||0)];
   }
 }
 /* ---------- live preview monitor (v1.4) ----------
@@ -9026,7 +9094,7 @@ function updatePreview(t){
     if(pvLive){ pvLive=false; drawPreview(); updatePvLabel(); }
     return;
   }
-  const i=Math.min(3,Math.max(0,sel.i|0));
+  const i=clampLayerIdx(sel.i|0);
   if(!pvT){ pvT=makeTarget8(480,270); pvRead=new Uint8Array(480*270*4); }
   renderClipSource(i,t,src,pvT);
   blitPv(cv);
@@ -9116,13 +9184,13 @@ const finderThumbQueued={};
 function finderCtxLayer(){
   const sel=S.sel;
   const i=(sel&&typeof sel.i==='number')?sel.i:(S.selLayer||0);
-  return Math.min(3,Math.max(0,i|0));
+  return clampLayerIdx(i);
 }
 function finderBaseSrc(){
   const sel=S.sel;
   if(sel&&sel.kind==='clip'){
     const s=S.clips[sel.i]&&S.clips[sel.i][sel.c];
-    if(typeof s==='number') return {i:Math.min(3,Math.max(0,sel.i|0)), src:s};
+    if(typeof s==='number') return {i:clampLayerIdx(sel.i|0), src:s};
   }
   const i=finderCtxLayer();
   const k=S.fired?S.fired[i]:null;
@@ -10619,7 +10687,7 @@ function firstEmptyClip(li){
 /* Import each dropped/loaded file as a first-class source. */
 async function loadShaderFiles(files){
   const all=Array.from(files||[]);
-  const li=Math.min(3,Math.max(0,S.selLayer|0));
+  const li=clampLayerIdx(S.selLayer|0);
   for(const mf of all.filter(f=>isMediaFile(f))){
     importMedia(mf,(si)=>{
       if(si<0) return;
@@ -10759,8 +10827,8 @@ function applySnapshot(snap){
   else { S.decks=[{name:'SOURCES',clips:validClips(snap.clips)||defaultClips()}]; S.deckIdx=0; }
   rebindClips();
   S.autopilot=!!snap.autopilot;
-  S.fired=Array.isArray(snap.fired)?snap.fired.slice(0,4):[null,null,null,null];
-  while(S.fired.length<4) S.fired.push(null);
+  S.fired=Array.isArray(snap.fired)?snap.fired.slice(0,MAX_LAYERS):[];
+  while(S.fired.length<MAX_LAYERS) S.fired.push(null);
   S.sel={kind:'layer', i:0};
   /* v1.4: restore imports BEFORE source indices are resolved (srcCount matters) */
   if(Array.isArray(snap.imports)){
@@ -10794,6 +10862,7 @@ function applySnapshot(snap){
   }else if(Array.isArray(snap.pluginUniforms)) registerPluginParams();
   /* pre-1.2 presets carried snap.res (a resolution); quality is a device
      preference now, so presets no longer touch it. */
+  if(followSelOn()) syncPropsFromSel();
   buildDeck(); buildProps(); buildCompTab();
   buildFxBrowser(); buildSrcBrowser(); buildPerform();
   if(typeof neOpen!=='undefined'&&neOpen){ drawNodes(); drawWires(); renderNodeProps(null); }
@@ -11327,7 +11396,7 @@ function wireStatic(){
     else if(k==='l'||k==='L') toggleSlices(true);
     else if(k==='p'||k==='P') togglePerform();
     else if(k==='m'||k==='M') setLearn(!learnArmed);
-    else if(k>='1'&&k<='4') selectLayer(parseInt(k,10)-1);
+    else if(k>='1'&&k<='8'&&parseInt(k,10)<=numLayers()) selectLayer(parseInt(k,10)-1);
     else if(k==='b'||k==='B') toggleBypass(S.selLayer);
     else if(k==='n'||k==='N'){ if(typeof openNodes==='function') openNodes(S.selLayer); }
     else if(k==='Tab'){ e.preventDefault(); if(typeof toggleNodesTab==='function') toggleNodesTab(); }
@@ -11604,8 +11673,10 @@ function ensureAllGraphs(){
   }
 }
 function sanitizeGraphs(sg){
-  if(!Array.isArray(sg)||sg.length!==4) return [null,null,null,null];
-  return sg.map(g=>validGraph(g));
+  const out=Array(MAX_LAYERS).fill(null);
+  if(!Array.isArray(sg)) return out;
+  for(let i=0;i<Math.min(MAX_LAYERS,sg.length);i++) out[i]=validGraph(sg[i]);
+  return out;
 }
 
 /* ---------- node texture runtime (never serialized) ---------- */
@@ -11978,12 +12049,12 @@ function useGraph(i){
   const g=S.graphs&&S.graphs[i];
   return !!(g&&g.nodes&&g.nodes.length&&g.nodes.some(n=>n.type==='output'));
 }
-const graphOrder=[null,null,null,null], graphOrderKey=['','','',''];
+const graphOrder=Array(MAX_LAYERS).fill(null), graphOrderKey=Array(MAX_LAYERS).fill('');
 function invalidateGraph(i){ graphOrder[i]=null; graphCache[i]=null; }
 /* per-layer scratch for evalGraph: wiresByT/byId rebuilt only when the graph
    revision changes; texOf cleared (not reallocated) every frame */
-const graphCache=[null,null,null,null];
-const _texOf=[{},{},{},{}];
+const graphCache=Array(MAX_LAYERS).fill(null);
+const _texOf=Array.from({length:MAX_LAYERS},()=>({}));
 const _ins={}; /* scratch input map for evalGraph: cleared per node */
 const _dataIns={}; /* scratch DATA input map (mesh/material products) */
 function topoOrder(g){
@@ -12047,7 +12118,7 @@ function evalGraph(i,t,srcOv,outT){
    through FX / Blend / Output like any other source. Data products
    ride _dataOf next to the texture channel; port kinds keep wires
    honest (mesh only feeds mesh, material only feeds material). */
-const _dataOf=[{},{},{},{}];
+const _dataOf=Array.from({length:MAX_LAYERS},()=>({}));
 function matShaderCount(){ return 3+S.imports.length; }
 function matShaderOptions(){
   const o=['Standard Lit','Fresnel Glow','Plasma'];
@@ -12777,7 +12848,7 @@ let nePan={x:60,y:60}, neZoom=1;
 let neSel=null;            /* {kind:'node',nid} | {kind:'wire',wi} */
 let neDragWire=null;       /* {fromId,fromPort, x2,y2} | {toId,toPort, x2,y2} (reverse) */
 let nePanning=null, neNodeDrag=null;
-const neView=[{x:60,y:60,z:1},{x:60,y:60,z:1},{x:60,y:60,z:1},{x:60,y:60,z:1}];
+const neView=Array.from({length:MAX_LAYERS},()=>({x:60,y:60,z:1}));
 let neAfTimer=null;
 
 function neNode(i,nid){ return S.graphs[i].nodes.find(n=>n.id===nid); }
@@ -13296,7 +13367,7 @@ function neInit(){
   if(deck) deck.addEventListener('dblclick',(e)=>{
     const st=e.target.closest?e.target.closest('.lstrip'):null;
     if(!st||e.target.closest('input,select,.clip,.tbtn,.lname')) return;
-    openNodes(Math.min(3,Math.max(0,+st.dataset.i||0)));
+    openNodes(clampLayerIdx(+st.dataset.i||0));
   });
 }
 if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',neInit);
@@ -13571,10 +13642,14 @@ function init(){
   S.blackout=false; /* never wake up blacked-out after a reload */
   S.firedCol=null; pendingFires=[];
   if(!validClips(S.clips)) S.clips=defaultClips();
-  if(!Array.isArray(S.fired)||S.fired.length!==4) S.fired=[null,null,null,null];
+  if(!Array.isArray(S.fired)) S.fired=[];
+  while(S.fired.length<MAX_LAYERS) S.fired.push(null);
+  if(S.fired.length>MAX_LAYERS) S.fired.length=MAX_LAYERS;
   if(!S.sel||typeof S.sel.i!=='number') S.sel={kind:'layer',i:0};
   for(let i=0;i<numLayers();i++){ S.params['L'+i+'.src']=S.layers[i].src/Math.max(1,srcCount()-1); syncFiredToSrc(i); }
   if(typeof sanitizeKeys==='function') S.keys=sanitizeKeys(S.keys);
+  if(typeof S.followSel!=='boolean') S.followSel=true;
+  syncPropsFromSel(); /* boot: properties start on the selection, then follow/pin */
   buildDeck(); buildProps(); buildCompTab();
   buildFxBrowser(); buildSrcBrowser();
   buildPerform();
