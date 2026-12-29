@@ -583,6 +583,8 @@ html[data-device="phone"] .cbtn{min-height:36px;min-width:36px}
 html[data-device="phone"] .fxbtn{min-height:36px;min-width:36px}
 html[data-device="phone"] select{min-height:40px;font-size:14px}
 html[data-device="phone"] input[type="range"]{min-height:40px}
+/* v1.9.67: brief flash confirming a right-click slider reset */
+input[type="range"].rstflash,.vfad.rstflash{filter:brightness(2.2)}
 html[data-device="phone"] .vfad{width:44px;touch-action:none}
 html[data-device="phone"] .clip.picked{box-shadow:0 0 0 2px #5eead4}
 html[data-device="phone"] #transport{flex-wrap:wrap;height:auto;row-gap:6px}
@@ -931,6 +933,7 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
     <tr><td class="k">P / ESC</td><td>Enter / exit PERFORM mode</td></tr>
     <tr><td class="k">M</td><td>Arm / disarm MIDI learn</td></tr>
     <tr><td class="k">Ctrl+Shift+K</td><td>Arm / disarm keyboard learn</td></tr>
+    <tr><td class="k">Right-click slider</td><td>Reset that slider to its default</td></tr>
     <tr><td class="k">1 &ndash; 8</td><td>Select layer</td></tr>
     <tr><td class="k">N / double-click layer name</td><td>Open layer node graph</td></tr>
     <tr><td class="k">ESC (in graph)</td><td>Back to deck</td></tr>
@@ -945,6 +948,7 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
   Keyboard learn (Ctrl+Shift+K): arm it, click any control, then press a key.
   Bindings persist; change each key's behavior in Composition &gt; Keyboard Mappings.
   Drag any parameter label onto a dashboard dial to assign it.
+  Right-click any slider (or layer fader) to reset it to its default.
   In the finder, a row's little preview tab previews that source/effect in the
   Preview Monitor without loading it; drag the row onto a clip to load it.</div>
   <div class="krow"><button id="btnHelpClose">Close</button></div>
@@ -1008,6 +1012,51 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
    row edge (new row). An insertion indicator shows the exact snap spot.
    Layout persists in localStorage; Reset layout restores the default. */
 const DOCK_IDS=['deck','transport','output','preview','proptabs','browser','clip'];
+
+/* v1.9.67: right-click a slider resets it to its default (his ask).
+   Every range input records its factory default at creation via
+   markSliderReset(inp, def); one delegated contextmenu handler (capture,
+   so it wins over clip/deck/learn handlers) suppresses the browser menu,
+   sets the value, and dispatches input+change so the slider's own update
+   path runs exactly as if dragged there (state, readout, save, visuals).
+   The custom layer-opacity VFader (a div, role=slider) resets through
+   setParam to PARAMS def. Dashboard dials are NOT sliders here: their
+   right-click unassign is untouched, as are clip menu / deck-tab delete. */
+function markSliderReset(inp, def){
+  if(!inp || def===undefined || def===null || isNaN(+def)) return inp;
+  inp.dataset.reset=String(+def);
+  const note='Right-click to reset';
+  if(!inp.title) inp.title=note;
+  else if(inp.title.indexOf(note)<0) inp.title+=' \u2014 '+note;
+  return inp;
+}
+function sliderResetFlash(elm){
+  elm.classList.add('rstflash');
+  setTimeout(()=>elm.classList.remove('rstflash'),180);
+}
+document.addEventListener('contextmenu',(e)=>{
+  const t=e.target;
+  if(!t || !t.closest) return;
+  const sl=t.closest('input[type="range"][data-reset]');
+  if(sl){
+    if(sl.disabled) return;
+    e.preventDefault(); e.stopPropagation();
+    sl.value=sl.dataset.reset;
+    sl.dispatchEvent(new Event('input',{bubbles:true}));
+    sl.dispatchEvent(new Event('change',{bubbles:true}));
+    if(typeof saveState==='function') saveState();
+    sliderResetFlash(sl);
+    return;
+  }
+  const vf=t.closest('.vfad');
+  if(vf && vf._vfId && typeof PARAMS!=='undefined' && PARAMS[vf._vfId]){
+    e.preventDefault(); e.stopPropagation();
+    const d=PARAMS[vf._vfId].def;
+    setParam(vf._vfId,d,vf);
+    if(vf._vfPaint) vf._vfPaint(d);
+    sliderResetFlash(vf);
+  }
+},true);
 const DOCK_TITLES={deck:'Deck',transport:'Transport',output:'Output',preview:'Preview',proptabs:'Properties',browser:'Browser',clip:'Clip'};
 const DOCK_KEY_BASE='holomapper.dock.v2'; /* v1.9.60: bigger monitors default */
 function dockKey(){var d=(window.HM_DEVICE&&HM_DEVICE.device)||'desktop';return DOCK_KEY_BASE+'.'+d;}
@@ -1490,7 +1539,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.66';
+const APP_VERSION='1.9.67';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -1613,6 +1662,7 @@ function drawModTargets(tg,i,m,refresh){
     row.appendChild(se);
     const dp=document.createElement('input');
     dp.type='range';dp.min=0;dp.max=1;dp.step=0.01;dp.value=tg2.depth;dp.title='Routing depth';
+    markSliderReset(dp,0.5);
     dp.addEventListener('input',()=>{tg2.depth=parseFloat(dp.value);});
     dp.addEventListener('change',()=>saveState());
     row.appendChild(dp);
@@ -6001,9 +6051,10 @@ function slNumUnit(val, ref, fn){
   }
   return inp;
 }
-function slRange(val, min, max, fn){
+function slRange(val, min, max, fn, def){
   const inp=document.createElement('input'); inp.type='range';
   inp.min=min; inp.max=max; inp.step='0.005'; inp.value=val; inp.className='slrng';
+  markSliderReset(inp,def);
   inp.addEventListener('input',()=>fn(parseFloat(inp.value))); return inp;
 }
 function buildSliceList(){
@@ -6061,11 +6112,11 @@ function buildSliceProps(){
   });
   const fr=el('div','slrow'); fr.appendChild(el('span','sllab','Feather'));
   const fl=el('span','slval', Math.round((s.feather||0)*100)+'%');
-  fr.appendChild(slRange(s.feather||0, 0, 0.5, v=>{ s.feather=v; fl.textContent=Math.round(v*100)+'%'; saveState(); drawSliceEditor(); }));
+  fr.appendChild(slRange(s.feather||0, 0, 0.5, v=>{ s.feather=v; fl.textContent=Math.round(v*100)+'%'; saveState(); drawSliceEditor(); }, 0));
   fr.appendChild(fl); host.appendChild(fr);
   const or_=el('div','slrow'); or_.appendChild(el('span','sllab','Opacity'));
   const ol2=el('span','slval', Math.round(((s.op===undefined)?1:s.op)*100)+'%');
-  or_.appendChild(slRange((s.op===undefined)?1:s.op, 0, 1, v=>{ s.op=v; ol2.textContent=Math.round(v*100)+'%'; saveState(); drawSliceEditor(); }));
+  or_.appendChild(slRange((s.op===undefined)?1:s.op, 0, 1, v=>{ s.op=v; ol2.textContent=Math.round(v*100)+'%'; saveState(); drawSliceEditor(); }, 1));
   or_.appendChild(ol2); host.appendChild(or_);
   const tr=el('div','slrow');
   const mkChk=(lab,val,fn)=>{ const l=el('label','slchk'); l.appendChild(slCheck(val,fn)); l.appendChild(document.createTextNode(' '+lab)); return l; };
@@ -6978,6 +7029,7 @@ function paramRow(parent, id, short, step){
   sl.type='range'; sl.min=0; sl.max=1; sl.step=(step>0?step:0.001);
   sl.value=(S.params[id]!==undefined)?S.params[id]:def.def;
   sl.setAttribute('data-ctrl',id); sl.title=def.label+' — click while MIDI or Keyboard Learn is armed to map';
+  markSliderReset(sl,def.def);
   sl.addEventListener('input',()=>setParam(id,parseFloat(sl.value),sl));
   CTRLS[id]={set:v=>setParam(id,v), label:def.label, kind:'continuous', get:()=>ctrlGetValue(id)};
   line.appendChild(sl);
@@ -6999,7 +7051,7 @@ function paramRow(parent, id, short, step){
   sub.appendChild(ms);
   const dp=document.createElement('input');
   dp.type='range'; dp.min=0; dp.max=1; dp.step=0.01; dp.value=as.d;
-  dp.className='mdep'; dp.title='Macro depth';
+  dp.className='mdep'; dp.title='Macro depth'; markSliderReset(dp,1);
   dp.addEventListener('input',()=>{
     const cur=S.assigns[id]||{m:-1,d:1};
     cur.d=parseFloat(dp.value); S.assigns[id]=cur; saveState();
@@ -7056,20 +7108,20 @@ function openModPopup(id, anchorBtn){
   pop.appendChild(fftBox);
   /* depth */
   const depthSl=document.createElement('input'); depthSl.type='range'; depthSl.min=0; depthSl.max=1; depthSl.step=0.01;
-  depthSl.value=(mod.depth!==undefined)?mod.depth:0.5;
+  depthSl.value=(mod.depth!==undefined)?mod.depth:0.5; markSliderReset(depthSl,0.5);
   const depthVal=el('span','modval',Math.round(depthSl.value*100)+'%');
   depthSl.addEventListener('input',()=>{ depthVal.textContent=Math.round(depthSl.value*100)+'%'; });
   const dr=el('div','modrow'); dr.appendChild(el('span','modlab','Depth')); dr.appendChild(depthSl); dr.appendChild(depthVal);
   pop.appendChild(dr);
   /* clamp min/max */
   const minSl=document.createElement('input'); minSl.type='range'; minSl.min=0; minSl.max=1; minSl.step=0.01;
-  minSl.value=(mod.min!==undefined)?mod.min:0;
+  minSl.value=(mod.min!==undefined)?mod.min:0; markSliderReset(minSl,0);
   const minVal=el('span','modval',Math.round(minSl.value*100)+'%');
   minSl.addEventListener('input',()=>{ minVal.textContent=Math.round(minSl.value*100)+'%'; if(parseFloat(minSl.value)>parseFloat(maxSl.value)){ maxSl.value=minSl.value; maxVal.textContent=minVal.textContent; } });
   const minR=el('div','modrow'); minR.appendChild(el('span','modlab','Min')); minR.appendChild(minSl); minR.appendChild(minVal);
   pop.appendChild(minR);
   const maxSl=document.createElement('input'); maxSl.type='range'; maxSl.min=0; maxSl.max=1; maxSl.step=0.01;
-  maxSl.value=(mod.max!==undefined)?mod.max:1;
+  maxSl.value=(mod.max!==undefined)?mod.max:1; markSliderReset(maxSl,1);
   const maxVal=el('span','modval',Math.round(maxSl.value*100)+'%');
   maxSl.addEventListener('input',()=>{ maxVal.textContent=Math.round(maxSl.value*100)+'%'; if(parseFloat(maxSl.value)<parseFloat(minSl.value)){ minSl.value=maxSl.value; minVal.textContent=maxVal.textContent; } });
   const maxR=el('div','modrow'); maxR.appendChild(el('span','modlab','Max')); maxR.appendChild(maxSl); maxR.appendChild(maxVal);
@@ -7314,7 +7366,7 @@ function buildVFader(i){
   root.setAttribute('aria-label',LAYER_NAMES[i]+' Opacity');
   root.setAttribute('aria-valuemin','0');
   root.setAttribute('aria-valuemax','100');
-  root.title=LAYER_NAMES[i]+' Opacity — drag, or click while MIDI or Keyboard Learn is armed to map';
+  root.title=LAYER_NAMES[i]+' Opacity — drag, right-click to reset, or click while MIDI or Keyboard Learn is armed to map';
   root.appendChild(el('div','vfad-track'));
   const fill=el('div','vfad-fill'); root.appendChild(fill);
   const han=el('div','vfad-handle'); root.appendChild(han);
@@ -7638,6 +7690,7 @@ function buildDeck(){
     tr.value=(S.params[tid]!==undefined)?S.params[tid]:PARAMS[tid].def;
     tr.setAttribute('data-ctrl',tid);
     tr.title=LAYER_NAMES[i]+' Transition — crossfade time when a clip fires (click while MIDI or Keyboard Learn is armed to map)';
+    markSliderReset(tr,PARAMS[tid].def);
     tr.addEventListener('input',()=>setParam(tid,parseFloat(tr.value),tr));
     CTRLS[tid]={set:v=>setParam(tid,v), label:LAYER_NAMES[i]+' Transition', kind:'continuous', get:()=>ctrlGetValue(tid)};
     const tv=el('span','tval',PARAMS[tid].fmt(parseFloat(tr.value)));
@@ -7934,6 +7987,7 @@ function buildDeck(){
     gh.appendChild(nm);
     const op=document.createElement('input'); op.type='range'; op.min=0; op.max=1; op.step=0.01;
     op.value=g.opacity!==undefined?g.opacity:1; op.className='gop'; op.title='Group opacity';
+    markSliderReset(op,1);
     op.addEventListener('input',()=>{ g.opacity=parseFloat(op.value); saveState(); });
     gh.appendChild(op);
     const by=el('button','gbtn',g.bypass?'BYPASSED':'BYPASS');
@@ -8143,22 +8197,23 @@ function buildClipParamSection(host,i,src){
       sec.appendChild(eb);
     }
     sec.appendChild(el('div','plab','Media Transform'));
-    const mkSlider=(label,min,max,step,get,set,fmt)=>{
+    const mkSlider=(label,min,max,step,get,set,fmt,def)=>{
       const row=el('div','trow');
       row.appendChild(el('span','dim',label));
       const inp=document.createElement('input');
       inp.type='range'; inp.min=min; inp.max=max; inp.step=step; inp.className='tsl'; inp.value=get();
+      markSliderReset(inp,def);
       const val=el('span','tval',fmt(get()));
       inp.addEventListener('input',()=>{ const x=parseFloat(inp.value); set(x); val.textContent=fmt(x); });
       row.appendChild(inp); row.appendChild(val);
       sec.appendChild(row);
     };
-    mkSlider('Pos X',-50,50,0.5,()=>Math.round(v.tx*100),x=>{ v.tx=x/100; },x=>x.toFixed(0)+'%');
-    mkSlider('Pos Y',-50,50,0.5,()=>Math.round(v.ty*100),x=>{ v.ty=x/100; },x=>x.toFixed(0)+'%');
-    mkSlider('Scale',5,400,1,()=>Math.round(v.ts*100),x=>{ v.ts=x/100; },x=>x.toFixed(0)+'%');
-    mkSlider('Scale X',5,400,1,()=>Math.round((v.tsx||1)*100),x=>{ v.tsx=x/100; },x=>x.toFixed(0)+'%');
-    mkSlider('Scale Y',5,400,1,()=>Math.round((v.tsy||1)*100),x=>{ v.tsy=x/100; },x=>x.toFixed(0)+'%');
-    mkSlider('Rotate',-180,180,1,()=>Math.round(v.tr*180/Math.PI),x=>{ v.tr=x*Math.PI/180; },x=>x.toFixed(0)+'\u00B0');
+    mkSlider('Pos X',-50,50,0.5,()=>Math.round(v.tx*100),x=>{ v.tx=x/100; },x=>x.toFixed(0)+'%',0);
+    mkSlider('Pos Y',-50,50,0.5,()=>Math.round(v.ty*100),x=>{ v.ty=x/100; },x=>x.toFixed(0)+'%',0);
+    mkSlider('Scale',5,400,1,()=>Math.round(v.ts*100),x=>{ v.ts=x/100; },x=>x.toFixed(0)+'%',100);
+    mkSlider('Scale X',5,400,1,()=>Math.round((v.tsx||1)*100),x=>{ v.tsx=x/100; },x=>x.toFixed(0)+'%',100);
+    mkSlider('Scale Y',5,400,1,()=>Math.round((v.tsy||1)*100),x=>{ v.tsy=x/100; },x=>x.toFixed(0)+'%',100);
+    mkSlider('Rotate',-180,180,1,()=>Math.round(v.tr*180/Math.PI),x=>{ v.tr=x*Math.PI/180; },x=>x.toFixed(0)+'\u00B0',0);
     const br=el('button',null,'Reset transform');
     br.addEventListener('click',()=>{ v.tx=0; v.ty=0; v.ts=1; v.tr=0; v.tsx=1; v.tsy=1; buildProps(); if(typeof buildClipInspector==='function') buildClipInspector(); });
     sec.appendChild(br);
@@ -8267,15 +8322,16 @@ function buildPropsTab(kind){
   br.appendChild(bl); wrap.appendChild(br);
   if(L.blend===19){
     const kh=el('div','prow');
-    const mk=(lab,val,mx,fn)=>{
+    const mk=(lab,val,mx,fn,def)=>{
       const pl=el('div','pline'); const lb=el('label'); lb.textContent=lab; pl.appendChild(lb);
       const rg=document.createElement('input'); rg.type='range'; rg.min='0'; rg.max=String(mx); rg.step='0.01'; rg.value=val;
+      markSliderReset(rg,def);
       const vv=el('span','pval',Number(val).toFixed(2)); pl.appendChild(rg); pl.appendChild(vv);
       rg.addEventListener('input',()=>{ fn(parseFloat(rg.value)); vv.textContent=parseFloat(rg.value).toFixed(2); saveState(); });
       kh.appendChild(pl);
     };
-    mk('Key threshold',(L.keyT!=null?L.keyT:0.3),1,v=>{ L.keyT=v; });
-    mk('Key softness',(L.keyS!=null?L.keyS:0.12),0.5,v=>{ L.keyS=v; });
+    mk('Key threshold',(L.keyT!=null?L.keyT:0.3),1,v=>{ L.keyT=v; },0.3);
+    mk('Key softness',(L.keyS!=null?L.keyS:0.12),0.5,v=>{ L.keyS=v; },0.12);
     wrap.appendChild(kh);
   }
   const trow=el('div','krow');
@@ -8383,6 +8439,7 @@ function buildFxRack(host, chain, onChange){
       sl.type='range'; sl.min=0; sl.max=1; sl.step=0.001;
       sl.value=inst.v[pid]!==undefined?inst.v[pid]:pdef.def;
       sl.title=(lab||pdef.label)+' — '+fxInstLabel(inst);
+      markSliderReset(sl,fxInstDefaults(inst.k)[pid]);
       sl.addEventListener('input',()=>{
         inst.v[pid]=parseFloat(sl.value);
         vv.textContent=pdef.fmt(inst.v[pid]);
@@ -8488,7 +8545,7 @@ function macroSub(wrap,id){
   sub.appendChild(ms);
   const dp=document.createElement('input');
   dp.type='range'; dp.min=0; dp.max=1; dp.step=0.01; dp.value=as.d;
-  dp.className='mdep'; dp.title='Macro depth';
+  dp.className='mdep'; dp.title='Macro depth'; markSliderReset(dp,1);
   dp.addEventListener('input',()=>{
     const cur=S.assigns[id]||{m:-1,d:1};
     cur.d=parseFloat(dp.value); S.assigns[id]=cur; saveState();
@@ -8875,10 +8932,13 @@ const FXDEFS=[
   {group:'Look', key:'bloompost', name:'Bloom', sub:'glow bloom', params:[['P.blthr','Bloom Threshold'],['P.blstr','Bloom Strength']]},
 ];
 const FXCHAINABLE=FXDEFS.filter(f=>f.key);
-function makeFxInst(key){
+/* New-instance defaults for an FX (incl. feedback overrides below).
+   Shared by makeFxInst and the rack's right-click reset so a reset always
+   lands exactly where a fresh instance starts. */
+function fxInstDefaults(key){
   const def=FXDEFS.find(f=>f.key===key);
-  if(!def) return null;
   const v={};
+  if(!def) return v;
   def.params.forEach(([pid])=>{ if(pid[0]==='@') return; /* section header */
     v[pid]=PARAMS[pid]?PARAMS[pid].def:0.5; });
   if(key==='feedback'){
@@ -8890,7 +8950,11 @@ function makeFxInst(key){
     v['P.trails']=0.85;
     v['P.zoom']=0.35;
   }
-  return {k:key, on:true, v};
+  return v;
+}
+function makeFxInst(key){
+  if(!FXDEFS.find(f=>f.key===key)) return null;
+  return {k:key, on:true, v:fxInstDefaults(key)};
 }
 function fxInstLabel(inst){
   const def=FXDEFS.find(f=>f.key===inst.k);
@@ -9651,7 +9715,7 @@ function buildMaster(){
   const shlab=el('label'); shlab.textContent='Knob Smooth'; shlab.title='Smooth all knob changes (0 = instant)';
   shl.appendChild(shlab);
   const shsl=document.createElement('input'); shsl.type='range'; shsl.min=0; shsl.max=1; shsl.step=0.01;
-  shsl.value=S.knobSmooth||0; shsl.title='Knob smoothing amount';
+  shsl.value=S.knobSmooth||0; shsl.title='Knob smoothing amount'; markSliderReset(shsl,0);
   const shv=el('span','pval',Math.round((S.knobSmooth||0)*100)+'%');
   shsl.addEventListener('input',()=>{ S.knobSmooth=parseFloat(shsl.value); shv.textContent=Math.round(S.knobSmooth*100)+'%'; saveState(); });
   shl.appendChild(shsl); shl.appendChild(shv); sh.appendChild(shl); host.appendChild(sh);
@@ -9722,6 +9786,7 @@ function buildPerform(){
     const sl=document.createElement('input');
     sl.type='range'; sl.min=0; sl.max=1; sl.step=0.001; sl.value=S.macros[m].val;
     sl.setAttribute('data-ctrl','macro'+m);
+    markSliderReset(sl,0.5);
     sl.addEventListener('input',()=>setMacro(m,parseFloat(sl.value),sl));
     d.appendChild(sl);
     host.appendChild(d);
@@ -9731,6 +9796,7 @@ function buildPerform(){
   const ms=document.createElement('input');
   ms.type='range'; ms.min=0; ms.max=1; ms.step=0.001; ms.value=S.params['P.master'];
   ms.setAttribute('data-ctrl','P.master'); ms.title='Master output';
+  markSliderReset(ms,PARAMS['P.master'].def);
   ms.addEventListener('input',()=>setParam('P.master',parseFloat(ms.value),ms));
   md.appendChild(ms); host.appendChild(md);
 }
@@ -10149,6 +10215,7 @@ function openTextDialog(spec, onCommit){
   row('Custom font',fc);
   const sz=document.createElement('input');
   sz.type='range'; sz.min=20; sz.max=400; sz.step=2; sz.value=sp.s; sz.style.cssText='flex:1';
+  markSliderReset(sz,140);
   const szv=document.createElement('span'); szv.textContent=sp.s+'px'; szv.style.cssText='width:52px;text-align:right';
   const szr=row('Size',sz); szr.appendChild(szv);
   const col=document.createElement('input'); col.type='color'; col.value=sp.c||'#ffffff';
@@ -11492,6 +11559,7 @@ function wireStatic(){
   /* MIDI/keyboard learn: pointerdown capture so the click selects the
      control without moving the slider / firing the clip / toggling */
   document.addEventListener('pointerdown',(e)=>{
+    if(e.button!==0) return; /* v1.9.67: right-click is slider reset, never a learn bind */
     if(!learnArmed&&!(typeof keyLearnArmed!=='undefined'&&keyLearnArmed)) return;
     const t=e.target && e.target.closest ? e.target.closest('[data-ctrl]') : null;
     if(!t) return;
