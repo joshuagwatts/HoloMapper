@@ -403,13 +403,14 @@ details.cgrp[open]>summary:before{content:'\25BE  '}
 #btnBlackout.armed{background:#5a1d1d;border-color:var(--bad);color:#ffd7d7}
 #snapsel{max-width:78px}
 /* ============ monitors ============ */
-.mon{flex:none;border-bottom:1px solid var(--line);position:relative;background:#000}
+.mon{flex:1 1 auto;min-height:0;border-bottom:1px solid var(--line);position:relative;background:#000}
 .mon .mlab{position:absolute;top:2px;left:6px;font-size:9px;color:var(--dim);letter-spacing:.08em;
   text-transform:uppercase;z-index:2;text-shadow:0 1px 2px #000}
-#outmon{height:220px}
+#outmon{height:auto}
 #gl{width:100%;height:100%;display:block;background:#000;object-fit:contain}
-#pvmon{height:150px;background:#000}
-#pvmon canvas{width:100%;height:100%;display:block}
+#pvmon{height:auto;background:#000}
+#pvmon canvas{width:100%;height:100%;display:block;background:#000;object-fit:contain}
+#masterbar{flex:none}
 #performbar{display:none;position:absolute;left:0;right:0;bottom:0;z-index:20;
   background:rgba(16,17,20,.94);border-top:1px solid var(--line);padding:8px 12px}
 body.perform #topbar,body.perform #gridzone,body.perform #transport,body.perform #proptabs,body.perform #browser{display:none}
@@ -608,6 +609,10 @@ html[data-device="phone"] body{touch-action:manipulation}
 /* monitor canvases: full width, keep aspect */
 html[data-device="phone"] .dockpanel[data-panel="output"] canvas,
 html[data-device="phone"] .dockpanel[data-panel="preview"] canvas{width:100%;height:auto}
+html[data-device="phone"] #outmon,html[data-device="phone"] #pvmon,
+html[data-device="tablet"] #outmon,html[data-device="tablet"] #pvmon{flex:1 1 auto;min-height:0;height:auto;aspect-ratio:16/9;max-height:55vh}
+html[data-device="phone"] #outmon canvas,html[data-device="phone"] #pvmon canvas,
+html[data-device="tablet"] #outmon canvas,html[data-device="tablet"] #pvmon canvas{width:100%;height:100%;object-fit:contain}
 
 /* browser rows: taller, easier to hit */
 html[data-device="phone"] .fxrow{min-height:48px;font-size:14px}
@@ -1027,7 +1032,7 @@ return{v:2,hidden:[],rows:[
                  {w:'300px',panels:[{id:'proptabs',size:'1.3fr'},{id:'browser',size:'1fr'},{id:'clip',size:'0.9fr'}]}]}
 ]};}
 
-function dockFlexDim(d){return d==='auto'?'0 0 auto':(d==='1fr'?'1 1 0':'0 0 '+d);}
+function dockFlexDim(d){if(d==='auto')return '0 0 auto';var m=/^([0-9]*\.?[0-9]+)fr$/.exec(d||'');if(m)return m[1]+' 1 0';return '0 0 '+d;}
 function dockSer(){return JSON.stringify(dockLayout,function(k,v){return k==='_el'?'[el]':v;});}
 
 /* Wrap the existing static sections into dock panels (ids preserved, so all
@@ -1092,15 +1097,13 @@ function dockDivDown(e){
   if(!le||!re||!le._mcol||!re._mcol)return;
   const lm=le._mcol,rm=re._mcol;
   const lw=le.getBoundingClientRect().width,rw=re.getBoundingClientRect().width;
-  lm.w=Math.max(80,Math.round(lw))+'px';rm.w=Math.max(80,Math.round(rw))+'px';
-  le.style.flex='0 0 '+lm.w;re.style.flex='0 0 '+rm.w;
   dv.classList.add('on');
   const sx=e.clientX;
   const move=(ev)=>{
     const d=ev.clientX-sx;
-    const nlw=Math.max(80,Math.round(lw+d)),nrw=Math.max(80,Math.round(rw-d));
-    lm.w=nlw+'px';rm.w=nrw+'px';
-    le.style.flex='0 0 '+nlw+'px';re.style.flex='0 0 '+nrw+'px';
+    const nlw=Math.min(lw+rw-80,Math.max(80,Math.round(lw+d))),nrw=Math.round(lw+rw-nlw);
+    lm.w=(nlw/100)+'fr';rm.w=(nrw/100)+'fr';
+    le.style.flex=dockFlexDim(lm.w);re.style.flex=dockFlexDim(rm.w);
   };
   const up=()=>{
     window.removeEventListener('pointermove',move);
@@ -1122,10 +1125,10 @@ function dockHDivDown(e,colEl,pi1,pi2){
     if(tgt.dataset.hidden==='1'){
       tgt.dataset.hidden='0';
       tgt.style.display='';
-      tgt.style.flex=tgt.dataset.prevFlex||'1fr';
+      tgt.style.flex=tgt.dataset.prevFlex||'1 1 0';
     }else{
       tgt.dataset.hidden='1';
-      tgt.dataset.prevFlex=tgt.style.flex||'1fr';
+      tgt.dataset.prevFlex=tgt.style.flex||'1 1 0';
       tgt.style.display='none';
     }
     dockSave(); return;
@@ -1141,14 +1144,15 @@ function dockHDivDown(e,colEl,pi1,pi2){
   const top=panels[pi1], bot=panels[pi2];
   if(!top||!bot) return;
   const th=top.getBoundingClientRect().height, bh=bot.getBoundingClientRect().height;
-  top.style.flex='0 0 '+Math.max(60,Math.round(th))+'px';
-  bot.style.flex='0 0 '+Math.max(60,Math.round(bh))+'px';
+  const mp=(colEl._mcol&&colEl._mcol.panels)||[];
   const dv=e.currentTarget; dv.classList.add('on');
   const sy=e.clientY;
   const move=(ev)=>{
     const d=ev.clientY-sy;
-    const nth=Math.max(60,Math.round(th+d)), nbh=Math.max(60,Math.round(bh-d));
-    top.style.flex='0 0 '+nth+'px'; bot.style.flex='0 0 '+nbh+'px';
+    const nth=Math.min(th+bh-60,Math.max(60,Math.round(th+d))), nbh=Math.round(th+bh-nth);
+    if(mp[pi1])mp[pi1].size=(nth/100)+'fr';
+    if(mp[pi2])mp[pi2].size=(nbh/100)+'fr';
+    top.style.flex=dockFlexDim((nth/100)+'fr'); bot.style.flex=dockFlexDim((nbh/100)+'fr');
   };
   const up=()=>{
     window.removeEventListener('pointermove',move);
@@ -1485,7 +1489,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.62';
+const APP_VERSION='1.9.63';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
