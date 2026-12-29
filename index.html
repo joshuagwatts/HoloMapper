@@ -1489,7 +1489,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.64';
+const APP_VERSION='1.9.65';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -5236,16 +5236,42 @@ function applyTileChain(T,inst){
   gl.uniform1f(U(P,'u_rep'),fxVal(inst,'P.tilerep'));
   quadDraw(); fxCopyBack(T);
 }
+/* Copy target src into target dst through the copy shader (format-safe:
+   preview/thumb targets are RGBA8, chain buffers may be RGBA16F — a raw
+   blitFramebuffer between those is not guaranteed). */
+function fxCopyInto(src,dst){
+  const P=PROG.copy; if(!P||!src||!dst) return;
+  gl.bindFramebuffer(gl.FRAMEBUFFER,dst.fb);
+  gl.viewport(0,0,dst.w,dst.h);
+  gl.useProgram(P);
+  setTex(P,'u_tex',0,src.tex);
+  quadDraw();
+}
 function applyFeedbackChain(T,inst,t){
   ensureFxScratch();
-  const P=PROG.feedback; if(!P||!T||!T.ok) return;
-  let B=FXFB.get(inst);
-  if(!B||B.w!==T.w||B.h!==T.h){
-    B={a:makeTarget(T.w,T.h),b:makeTarget(T.w,T.h),read:0,w:T.w,h:T.h};
-    FXFB.set(inst,B);
+  const P=PROG.feedback; if(!P||!T||T.ok===false) return;
+  /* v1.9.65: state is PER SIZE. The same instance renders at output size,
+     preview size (480x270) and thumb size; one shared buffer pair meant
+     every size switch recreated black buffers and trails never built —
+     and preview targets (makeTarget8, no ok flag) were rejected outright,
+     so feedback silently no-opped in every preview path. */
+  let bySize=FXFB.get(inst);
+  if(!bySize){ bySize=new Map(); FXFB.set(inst,bySize); }
+  const key=T.w+'x'+T.h;
+  let B=bySize.get(key);
+  if(!B){
+    B={a:makeTarget(T.w,T.h),b:makeTarget(T.w,T.h),read:0,w:T.w,h:T.h,seeded:false};
+    bySize.set(key,B);
+    /* prune stale sizes (quality switches) so GPU buffers don't pile up */
+    while(bySize.size>4){
+      const k0=bySize.keys().next().value, B0=bySize.get(k0);
+      bySize.delete(k0);
+      [B0.a,B0.b].forEach(x=>{ if(x){ gl.deleteTexture(x.tex); gl.deleteFramebuffer(x.fb); } });
+    }
   }
   if(!B.a.ok||!B.b.ok) return;
   const prev=(B.read===0)?B.a:B.b, next=(B.read===0)?B.b:B.a;
+  if(!B.seeded){ fxCopyInto(T,prev); B.seeded=true; } /* no black wash on frame one */
   gl.bindFramebuffer(gl.FRAMEBUFFER,fxScratch.fb);
   gl.viewport(0,0,fxScratch.w,fxScratch.h);
   gl.useProgram(P);
@@ -5261,10 +5287,7 @@ function applyFeedbackChain(T,inst,t){
   gl.uniform1f(U(P,'u_bypass'),inst.on?0:1);
   quadDraw();
   fxCopyBack(T);
-  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,T.fb);
-  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,next.fb);
-  gl.blitFramebuffer(0,0,T.w,T.h,0,0,next.w,next.h,gl.COLOR_BUFFER_BIT,gl.NEAREST);
-  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  fxCopyInto(T,next);
   B.read=1-B.read;
 }
 
@@ -7184,6 +7207,22 @@ function toggleBypass(i){
 function ejectLayer(i){
   S.layers[i].ejected=true; S.fired[i]=null; saveState(); syncDeckSel();
 }
+/* Is there any visible content below layer i for an effect clip to process?
+   A layer renders its source even with no clip fired, unless ejected /
+   bypassed / soloed out / faded to zero. */
+function effectNothingBelow(i){
+  for(let j=0;j<i;j++){
+    if(layerEnabled(j)&&eff('L'+j+'.op')*groupOpacity(j)>0.01) return false;
+  }
+  return true;
+}
+const _fxBelowHintAt={};
+function hintNothingBelow(i){
+  const now=Date.now();
+  if(_fxBelowHintAt[i]&&now-_fxBelowHintAt[i]<8000) return;
+  _fxBelowHintAt[i]=now;
+  toast('Nothing below '+LAYER_NAMES[i]+' to process — put the effect clip above a playing layer');
+}
 /* fireClip: quantized trigger. fireClipNow: the immediate engine action. */
 function fireClip(i,k){
   if(typeof clearFinderPreview==='function') clearFinderPreview();
@@ -7201,6 +7240,7 @@ function fireClipNow(i,k){
     transX[i]=null;
     syncDeckSel();
     broadcastState();
+    if(effectNothingBelow(i)) hintNothingBelow(i);
     return;
   }
   /* layer transition: if the layer was already playing a different clip and
@@ -7347,21 +7387,42 @@ function dropFxOnClip(key,i,k){
   if(!inst){ toast('Unknown FX: '+key); return; }
   if(!S.clipFx[i]) S.clipFx[i]=Array.from({length:8},()=>[]);
   const cellSrc=S.clips[i]?S.clips[i][k]:null;
-  if((cellSrc===null||cellSrc===undefined)&&!clipBaseAt(i,k)){
+  const emptyCell=(cellSrc===null||cellSrc===undefined);
+  /* v1.9.65: an effect dropped on an empty clip just WORKS — if the layer
+     has nothing fired (or is ejected) the effect clip fires itself on the
+     spot. If another clip is playing, don't yank it: the effect clip
+     waits, and the toast says how to activate it. Covers drag-drop,
+     FX-browser click-add, clip-menu add, and phone tap-to-place (all
+     funnel through here). */
+  const layerIdle=(S.fired[i]===null||S.fired[i]===undefined||S.layers[i].ejected);
+  if(emptyCell&&!clipBaseAt(i,k)){
     /* empty cell: the effect BECOMES the clip — it will process the layers below */
     if(!S.clipBase[i]) S.clipBase[i]=Array.from({length:8},()=>null);
     S.clipBase[i][k]=inst;
     saveState();
-    toast(fxInstLabel(inst)+' → '+LAYER_NAMES[i]+' Clip '+(k+1)+' (effect clip)');
     buildDeck(); syncDeckSel(); /* fxclip violet marker lives in syncDeckSel */
     if(typeof refreshFxRack==='function') refreshFxRack();
+    if(layerIdle){
+      fireClipNow(i,k); /* hints itself if there's nothing below */
+      if(!effectNothingBelow(i))
+        toast(fxInstLabel(inst)+' → '+LAYER_NAMES[i]+' Clip '+(k+1)+' (effect clip, live)');
+    }else{
+      toast(fxInstLabel(inst)+' → '+LAYER_NAMES[i]+' Clip '+(k+1)+' (effect clip) — click the clip to fire it');
+    }
     return;
   }
   S.clipFx[i][k].push(inst);
   saveState();
-  toast(fxInstLabel(inst)+' → '+LAYER_NAMES[i]+' Clip '+(k+1));
   buildDeck(); syncDeckSel(); /* refresh to show FX dot */
   if(typeof refreshFxRack==='function') refreshFxRack();
+  if(emptyCell&&layerIdle){
+    /* stacking onto an unfired effect clip on an idle layer: same rule */
+    fireClipNow(i,k);
+    if(!effectNothingBelow(i))
+      toast(fxInstLabel(inst)+' → '+LAYER_NAMES[i]+' Clip '+(k+1)+' (live)');
+  }else{
+    toast(fxInstLabel(inst)+' → '+LAYER_NAMES[i]+' Clip '+(k+1));
+  }
 }
 function dropFxOnLayer(key,i){
   ensureFxChains();
@@ -8787,6 +8848,15 @@ function makeFxInst(key){
   if(!def) return null;
   const v={};
   def.params.forEach(([pid])=>{ v[pid]=PARAMS[pid]?PARAMS[pid].def:0.5; });
+  if(key==='feedback'){
+    /* v1.9.65: instance defaults that READ as feedback. Trails 0.55 decays
+       0.55^n per frame — gone in ~100ms at 60fps, read as "does nothing".
+       0.85 trails + a hair of zoom (1.005x) tunnels visibly; both sliders
+       still reach neutral (trails 0, zoom 1.000x). Saved instances keep
+       their stored values; node-graph Feedback defaults unchanged. */
+    v['P.trails']=0.85;
+    v['P.zoom']=0.35;
+  }
   return {k:key, on:true, v};
 }
 function fxInstLabel(inst){
@@ -9026,7 +9096,8 @@ function updatePvLabel(){
   const sel=S.sel||{kind:'layer',i:0};
   if(sel.kind==='clip'){
     const src=S.clips[sel.i][sel.c];
-    lab.textContent='Preview Monitor \u2014 '+LAYER_NAMES[sel.i]+' \u00b7 Clip '+(sel.c+1)+(src!==null&&src!==undefined?' ('+srcName(src)+')':' (empty)');
+    const _base=(src===null||src===undefined)?clipBaseAt(sel.i,sel.c):null;
+    lab.textContent='Preview Monitor \u2014 '+LAYER_NAMES[sel.i]+' \u00b7 Clip '+(sel.c+1)+(src!==null&&src!==undefined?' ('+srcName(src)+')':(_base?' ('+fxInstLabel(_base)+' effect clip)':' (empty)'));
   } else {
     lab.textContent='Preview Monitor \u2014 '+LAYER_NAMES[clampLayerIdx(sel.i||0)];
   }
@@ -9051,8 +9122,9 @@ function makeTarget8(w,h){
   const fb=gl.createFramebuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,tex,0);
+  const ok=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-  return {tex:tex,fb:fb,w:w,h:h};
+  return {tex:tex,fb:fb,w:w,h:h,ok:ok};
 }
 const _pvSavedFb={}; /* scratch for renderClipSource's NRUN fbRead snapshot */
 let pvCtx=null;
@@ -9090,13 +9162,37 @@ function updatePreview(t){
   if(typeof pvFinder!=='undefined'&&pvFinder){ renderFinderPreview(t,cv); return; }
   const sel=S.sel;
   const src=(sel&&sel.kind==='clip')?S.clips[sel.i][sel.c]:null;
-  if(typeof src!=='number'){
+  const base=(sel&&sel.kind==='clip')?clipBaseAt(sel.i,sel.c):null;
+  if(typeof src!=='number'&&!base){
     if(pvLive){ pvLive=false; drawPreview(); updatePvLabel(); }
     return;
   }
   const i=clampLayerIdx(sel.i|0);
   if(!pvT){ pvT=makeTarget8(480,270); pvRead=new Uint8Array(480*270*4); }
-  renderClipSource(i,t,src,pvT);
+  ensureFxChains();
+  if(typeof src==='number'){
+    renderClipSource(i,t,src,pvT);
+    /* v1.9.65: preview shows what firing produces — clip FX + layer FX
+       included (feedback included; per-size state keeps output trails
+       and preview trails independent). */
+    const chain=[];
+    if(S.clipFx[i]&&S.clipFx[i][sel.c]) chain.push(...S.clipFx[i][sel.c]);
+    if(S.layerFx[i]) chain.push(...S.layerFx[i]);
+    if(chain.length) applyFxChain(pvT,chain,t);
+  }else{
+    /* effect clip: preview it over the topmost playing source below
+       (Nebula if nothing below, so the effect still reads) */
+    let baseSrc=2;
+    for(let j=i-1;j>=0;j--){
+      const fk=S.fired?S.fired[j]:null;
+      if(fk!==null&&fk!==undefined&&S.clips[j]&&typeof S.clips[j][fk]==='number'){ baseSrc=S.clips[j][fk]; break; }
+    }
+    renderClipSource(i,t,baseSrc,pvT);
+    const chain=[base];
+    if(S.clipFx[i]&&S.clipFx[i][sel.c]) chain.push(...S.clipFx[i][sel.c]);
+    if(S.layerFx[i]) chain.push(...S.layerFx[i]);
+    applyFxChain(pvT,chain,t);
+  }
   blitPv(cv);
 }
 /* ---------- deck clip thumbnails ----------
@@ -9472,7 +9568,7 @@ function fxHead(parent, title, key){
 function buildPostFx(){
   const host=$('postfx'); host.innerHTML='';
   fxHead(host,'Feedback','feedback');
-  host.appendChild(mkHint('Ping-pong frame feedback — the trails engine. Trails ships at a tasteful 55%; push it for the full melt.'));
+  host.appendChild(mkHint('Ping-pong frame feedback — the trails engine. Trails ships at 85% with a slight zoom so the echo tunnels; pull Trails down for a clean smear.'));
   paramRow(host,'P.trails','Trails'); paramRow(host,'P.zoom','Zoom');
   paramRow(host,'P.rot','Rotate');    paramRow(host,'P.offx','Off X');
   paramRow(host,'P.offy','Off Y');    paramRow(host,'P.fbhue','Hue shift');
