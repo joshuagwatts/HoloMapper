@@ -252,6 +252,7 @@ details.sec>summary .x{color:var(--dim);font-weight:400;font-size:10px;text-tran
 .fxparam label{flex:0 0 70px;font-size:11px;color:var(--dim)}
 .fxparam input{flex:1;height:20px}
 .fxval{flex:0 0 52px;font-size:11px;text-align:right;color:var(--txt)}
+.fxsechead{margin:8px 0 2px;padding-top:6px;border-top:1px solid var(--line2);font-size:10px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
 .fxrow.chainable{cursor:grab;border-left:2px solid var(--acc)}
 .fxrow.chainable:active{cursor:grabbing}
 .fxsep{padding:8px 6px 4px;font-size:10px;color:var(--dim);letter-spacing:.08em}
@@ -1489,7 +1490,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.65';
+const APP_VERSION='1.9.66';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -1895,6 +1896,14 @@ defParam('P.offy',  'FB Off Y',     0.5, v=>(v-0.5)*0.15,   v=>((v-0.5)*0.15).to
 defParam('P.fbhue', 'FB Hue Shift', 0.5, v=>(v-0.5)*3.0,    v=>Math.round((v-0.5)*172)+'\u00B0');
 defParam('P.fbsat', 'FB Saturate',  0.5, v=>v*2,            v=>(v*2).toFixed(2)+'x');
 defParam('P.fbsoft','FB Soften',    0);
+/* v1.9.66: feedback Transform (PSR + anchor). Scale X/Y share Zoom's
+   convention (slider 1/3 = 1.000x neutral, range 0.900x..1.200x per frame,
+   compounding through the ping-pong). Anchor is a 0..1 point in the frame,
+   50%/50% = center. Position reuses P.offx/P.offy (+-0.075 uv). */
+defParam('P.fbscalex','FB Scale X', 1/3, v=>0.9+v*0.3,      v=>(0.9+v*0.3).toFixed(3)+'x');
+defParam('P.fbscaley','FB Scale Y', 1/3, v=>0.9+v*0.3,      v=>(0.9+v*0.3).toFixed(3)+'x');
+defParam('P.fbanchx','FB Anchor X', 0.5, v=>v,              v=>Math.round(v*100)+'%');
+defParam('P.fbanchy','FB Anchor Y', 0.5, v=>v,              v=>Math.round(v*100)+'%');
 defParam('P.kseg',  'Kaleido Seg',  0.4, v=>Math.round(2+v*10), v=>String(Math.round(2+v*10)));
 defParam('P.kang',  'Kaleido Angle',0,   v=>v*6.2832,       v=>Math.round(v*360)+'\u00B0');
 defParam('P.gamt',  'Glitch Amt',   0.35);
@@ -2871,6 +2880,9 @@ uniform float u_trails;
 uniform float u_zoom;
 uniform float u_rot;
 uniform vec2  u_off;
+uniform vec2  u_scale;  /* per-axis scale, multiplies u_zoom */
+uniform vec2  u_anchor; /* 0..1 frame point the transform pivots on */
+uniform float u_aspect; /* render w/h, so rotation stays circular */
 uniform float u_hue;
 uniform float u_sat;
 uniform float u_soft;
@@ -2886,10 +2898,21 @@ vec3 hueRot(vec3 c, float ang){
 void main(){
   vec3 cur = texture(u_cur,v_uv).rgb;
   if(u_bypass>0.5){ O = vec4(cur,1.0); return; }
-  vec2 uv = v_uv-0.5;
+  /* v1.9.66 Transform: sample the previous frame through the INVERSE of
+     the visual transform, so labels tell the truth on screen:
+       Position X +  trails drift RIGHT    Position Y +  trails drift UP
+       Rotation +    trails rotate CLOCKWISE (as seen)
+       Scale > 1     trails expand outward from the anchor
+     (Pre-1.9.66 the offset/rotation signs read backwards; neutral values
+     are pixel-identical to before.) Aspect correction keeps rotation
+     circular and scale even on 16:9 instead of ellipse-distorting. */
+  vec2 p = v_uv - u_anchor;
+  p.x *= u_aspect;
   float ca = cos(u_rot); float sa = sin(u_rot);
-  uv = mat2(ca,-sa,sa,ca)*uv;
-  uv = uv/max(u_zoom,0.25) + u_off + 0.5;
+  p = mat2(ca,sa,-sa,ca)*p;
+  p /= max(vec2(u_zoom)*u_scale, vec2(0.25));
+  p.x /= u_aspect;
+  vec2 uv = u_anchor + p - u_off;
   vec3 prv = texture(u_prev,uv).rgb;
   if(u_soft>0.001){
     /* Soften: blur the fed-back frame so trails melt instead of echoing -
@@ -5281,6 +5304,9 @@ function applyFeedbackChain(T,inst,t){
   gl.uniform1f(U(P,'u_zoom'),  fxVal(inst,'P.zoom'));
   gl.uniform1f(U(P,'u_rot'),   fxVal(inst,'P.rot'));
   gl.uniform2f(U(P,'u_off'),   fxVal(inst,'P.offx'), fxVal(inst,'P.offy'));
+  gl.uniform2f(U(P,'u_scale'), fxVal(inst,'P.fbscalex'), fxVal(inst,'P.fbscaley'));
+  gl.uniform2f(U(P,'u_anchor'),fxVal(inst,'P.fbanchx'), fxVal(inst,'P.fbanchy'));
+  gl.uniform1f(U(P,'u_aspect'),T.w/Math.max(1,T.h));
   gl.uniform1f(U(P,'u_hue'),   fxVal(inst,'P.fbhue'));
   gl.uniform1f(U(P,'u_sat'),   fxVal(inst,'P.fbsat'));
   gl.uniform1f(U(P,'u_soft'),  fxVal(inst,'P.fbsoft'));
@@ -5617,6 +5643,9 @@ function renderFeedback(){
   gl.uniform1f(U(P,'u_zoom'),  PARAMS['P.zoom'].map(eff('P.zoom')));
   gl.uniform1f(U(P,'u_rot'),   PARAMS['P.rot'].map(eff('P.rot')));
   gl.uniform2f(U(P,'u_off'),  PARAMS['P.offx'].map(eff('P.offx')), PARAMS['P.offy'].map(eff('P.offy')));
+  gl.uniform2f(U(P,'u_scale'),PARAMS['P.fbscalex'].map(eff('P.fbscalex')), PARAMS['P.fbscaley'].map(eff('P.fbscaley')));
+  gl.uniform2f(U(P,'u_anchor'),PARAMS['P.fbanchx'].map(eff('P.fbanchx')), PARAMS['P.fbanchy'].map(eff('P.fbanchy')));
+  gl.uniform1f(U(P,'u_aspect'),RW/Math.max(1,RH));
   gl.uniform1f(U(P,'u_hue'),   PARAMS['P.fbhue'].map(eff('P.fbhue')));
   gl.uniform1f(U(P,'u_sat'),   PARAMS['P.fbsat'].map(eff('P.fbsat')));
   gl.uniform1f(U(P,'u_bypass'),S.postBypass.feedback?1:0);
@@ -8343,17 +8372,20 @@ function buildFxRack(host, chain, onChange){
     /* params (own knobs) */
     const def=FXDEFS.find(f=>f.key===inst.k);
     if(def) def.params.forEach(([pid,lab])=>{
+      if(pid[0]==='@'){ /* section header, e.g. Feedback > Transform */
+        card.appendChild(el('div','fxsechead',pid.slice(1))); return;
+      }
       const pdef=PARAMS[pid]; if(!pdef) return;
       const pr=el('div','fxparam');
       const pl=el('label',null,lab||pdef.label);
-      const vv=el('span','fxval',pdef.fmt(pdef.map(inst.v[pid]!==undefined?inst.v[pid]:pdef.def)));
+      const vv=el('span','fxval',pdef.fmt(inst.v[pid]!==undefined?inst.v[pid]:pdef.def)); /* fmt takes raw slider value (it applies map itself); fmt(map(v)) double-mapped every readout */
       const sl=document.createElement('input');
       sl.type='range'; sl.min=0; sl.max=1; sl.step=0.001;
       sl.value=inst.v[pid]!==undefined?inst.v[pid]:pdef.def;
       sl.title=(lab||pdef.label)+' — '+fxInstLabel(inst);
       sl.addEventListener('input',()=>{
         inst.v[pid]=parseFloat(sl.value);
-        vv.textContent=pdef.fmt(pdef.map(inst.v[pid]));
+        vv.textContent=pdef.fmt(inst.v[pid]);
         saveState();
       });
       pr.appendChild(pl); pr.appendChild(sl); pr.appendChild(vv);
@@ -8821,7 +8853,7 @@ const FXLIST=[['feedback','Feedback'],['kaleido','Kaleidoscope'],['glitch','RGB 
 /* ---- FX chain definitions (v1.4): Resolume-style per-clip/per-layer/per-comp
    chains. Each instance {k:key, on:bool, v:{pid:0-1}} has OWN knobs. ---- */
 const FXDEFS=[
-  {group:'Time', key:'feedback', name:'Feedback', sub:'trails echo — stateful, source-like', params:[['P.trails','Trails'],['P.zoom','Zoom'],['P.rot','Rotate'],['P.fbhue','Hue Shift'],['P.fbsat','Saturate'],['P.fbsoft','Soften']]},
+  {group:'Time', key:'feedback', name:'Feedback', sub:'trails echo — stateful, source-like', params:[['P.trails','Trails'],['@Transform'],['P.offx','Position X'],['P.offy','Position Y'],['P.zoom','Scale'],['P.fbscalex','Scale X'],['P.fbscaley','Scale Y'],['P.rot','Rotation'],['P.fbanchx','Anchor X'],['P.fbanchy','Anchor Y'],['P.fbhue','Hue Shift'],['P.fbsat','Saturate'],['P.fbsoft','Soften']]},
   {group:'Warp', key:'kaleido', name:'Kaleido', sub:'kaleidoscope', params:[['P.kseg','Segments'],['P.kang','Rotation']]},
   {group:'Warp', key:'mirror', name:'Mirror', sub:'fold mirror', params:[['P.mirmode','Mirror Mode'],['P.mirpos','Fold Position']]},
   {group:'Time', key:'glitch', name:'RGB Split', sub:'glitchy color split', params:[['P.gamt','Split Amount']]},
@@ -8847,7 +8879,8 @@ function makeFxInst(key){
   const def=FXDEFS.find(f=>f.key===key);
   if(!def) return null;
   const v={};
-  def.params.forEach(([pid])=>{ v[pid]=PARAMS[pid]?PARAMS[pid].def:0.5; });
+  def.params.forEach(([pid])=>{ if(pid[0]==='@') return; /* section header */
+    v[pid]=PARAMS[pid]?PARAMS[pid].def:0.5; });
   if(key==='feedback'){
     /* v1.9.65: instance defaults that READ as feedback. Trails 0.55 decays
        0.55^n per frame — gone in ~100ms at 60fps, read as "does nothing".
@@ -9569,9 +9602,14 @@ function buildPostFx(){
   const host=$('postfx'); host.innerHTML='';
   fxHead(host,'Feedback','feedback');
   host.appendChild(mkHint('Ping-pong frame feedback — the trails engine. Trails ships at 85% with a slight zoom so the echo tunnels; pull Trails down for a clean smear.'));
-  paramRow(host,'P.trails','Trails'); paramRow(host,'P.zoom','Zoom');
-  paramRow(host,'P.rot','Rotate');    paramRow(host,'P.offx','Off X');
-  paramRow(host,'P.offy','Off Y');    paramRow(host,'P.fbhue','Hue shift');
+  paramRow(host,'P.trails','Trails');
+  host.appendChild(el('div','fxsechead','Transform'));
+  paramRow(host,'P.offx','Position X'); paramRow(host,'P.offy','Position Y');
+  paramRow(host,'P.zoom','Scale');
+  paramRow(host,'P.fbscalex','Scale X'); paramRow(host,'P.fbscaley','Scale Y');
+  paramRow(host,'P.rot','Rotation');
+  paramRow(host,'P.fbanchx','Anchor X'); paramRow(host,'P.fbanchy','Anchor Y');
+  paramRow(host,'P.fbhue','Hue shift');
   paramRow(host,'P.fbsat','Saturate');
   fxHead(host,'Kaleidoscope','kaleido');
   paramRow(host,'P.kseg','Segments'); paramRow(host,'P.kang','Angle');
@@ -11638,10 +11676,14 @@ const NTYPES={
   feedback:{label:'Feedback',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'trails',label:'Trails',def:0.55},
-      {k:'zoom',label:'Zoom',def:1/3,map:v=>0.9+v*0.3,fmt:v=>(0.9+v*0.3).toFixed(3)+'x'},
-      {k:'rot',label:'Rotate',def:0.5,map:v=>(v-0.5)*0.12,fmt:v=>((v-0.5)*0.12*57.3).toFixed(1)+'\u00B0'},
-      {k:'offx',label:'Off X',def:0.5,map:v=>(v-0.5)*0.15,fmt:v=>((v-0.5)*0.15).toFixed(3)},
-      {k:'offy',label:'Off Y',def:0.5,map:v=>(v-0.5)*0.15,fmt:v=>((v-0.5)*0.15).toFixed(3)},
+      {k:'offx',label:'Position X',def:0.5,map:v=>(v-0.5)*0.15,fmt:v=>((v-0.5)*0.15).toFixed(3)},
+      {k:'offy',label:'Position Y',def:0.5,map:v=>(v-0.5)*0.15,fmt:v=>((v-0.5)*0.15).toFixed(3)},
+      {k:'zoom',label:'Scale',def:1/3,map:v=>0.9+v*0.3,fmt:v=>(0.9+v*0.3).toFixed(3)+'x'},
+      {k:'scalex',label:'Scale X',def:1/3,map:v=>0.9+v*0.3,fmt:v=>(0.9+v*0.3).toFixed(3)+'x'},
+      {k:'scaley',label:'Scale Y',def:1/3,map:v=>0.9+v*0.3,fmt:v=>(0.9+v*0.3).toFixed(3)+'x'},
+      {k:'rot',label:'Rotation',def:0.5,map:v=>(v-0.5)*0.12,fmt:v=>((v-0.5)*0.12*57.3).toFixed(1)+'\u00B0'},
+      {k:'anchx',label:'Anchor X',def:0.5,fmt:v=>Math.round(v*100)+'%'},
+      {k:'anchy',label:'Anchor Y',def:0.5,fmt:v=>Math.round(v*100)+'%'},
       {k:'hue',label:'Hue Shift',def:0.5,map:v=>(v-0.5)*3.0,fmt:v=>Math.round((v-0.5)*172)+'\u00B0'},
       {k:'sat',label:'Saturate',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
     ]},
@@ -11996,6 +12038,9 @@ function renderNodeTex(i,nd,t,ins,T,srcOv){
       gl.uniform1f(U(P,'u_zoom'),  neff(i,nd.id,'zoom'));
       gl.uniform1f(U(P,'u_rot'),   neff(i,nd.id,'rot'));
       gl.uniform2f(U(P,'u_off'),   neff(i,nd.id,'offx'),neff(i,nd.id,'offy'));
+      gl.uniform2f(U(P,'u_scale'), neff(i,nd.id,'scalex'),neff(i,nd.id,'scaley'));
+      gl.uniform2f(U(P,'u_anchor'),neff(i,nd.id,'anchx'),neff(i,nd.id,'anchy'));
+      gl.uniform1f(U(P,'u_aspect'),W.w/Math.max(1,W.h));
       gl.uniform1f(U(P,'u_hue'),   neff(i,nd.id,'hue'));
       gl.uniform1f(U(P,'u_sat'),   neff(i,nd.id,'sat'));
       gl.uniform1f(U(P,'u_bypass'),0);
