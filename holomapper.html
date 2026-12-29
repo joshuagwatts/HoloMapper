@@ -1458,7 +1458,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.60';
+const APP_VERSION='1.9.61';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -11570,7 +11570,7 @@ float segL(){return max(${gap}*3.0,4.0);}
 vec3 segP(float j){float m=floor(j*0.5);float L=segL();
  return mod(j,2.0)<1.0?vec3(m*L,0.0,m*L):vec3(m*L,0.0,(m+1.0)*L);}
 vec3 segD(float j){return mod(j,2.0)<1.0?vec3(0.0,0.0,1.0):vec3(1.0,0.0,0.0);}
-float turnR(){return max(mix(0.45,0.07,${snap})*segL()*0.5,0.05);}
+float turnR(){return max(mix(0.95,0.22,${snap})*segL()*0.5,0.05);}
 float cornerPhase(float s){float L=segL();float kc=floor(s/L+0.5);
  return smoothstep(-turnR(),turnR(),s-kc*L);}
 float headingAngle(float s){float L=segL();float k=floor(s/L);
@@ -11600,7 +11600,7 @@ vec3 camPos(float s){float L=segL();float k=floor(s/L);float f=s-k*L;
     mapScene='vec2 mapScene(vec3 p){return vec2('+root+'(p),0.0);}';
   }else if(turnMode===3){
     mapScene=`vec2 mapScene(vec3 p){
- float s=mod(u_time*${speed}*2.2,segL()*2.0);
+ float s=mod(u_time*${speed}*2.2+segL()*0.5,segL()*2.0);
  float k0=floor(s/segL());
  float archU=-100.0;vec2 solid=vec2(100.0,0.35);
  for(int i=-1;i<3;i++){
@@ -11617,6 +11617,11 @@ vec3 camPos(float s){float L=segL();float k=floor(s/L);float f=s-k*L;
   float side=mod(floor(u/${gap})+j,2.0)<1.0?-1.5:1.5;
   float da=${root}(vec3(v-side,y+0.55,cz));
   col=max(col,clip);da=max(da,clip);
+  float du=min(abs(u),abs(u-segL()));
+  float frame=min(sdBox(vec3(abs(v)-2.0,y+0.2,du),vec3(0.26,2.0,0.26)),
+                  sdBox(vec3(v,y-1.95,du),vec3(2.3,0.26,0.26)));
+  frame=max(frame,clip-0.3);
+  if(frame<solid.x)solid=vec2(frame,0.35);
   if(col<solid.x)solid=vec2(col,0.35);
   if(da<solid.x)solid=vec2(da,0.0);`
   :`vec3 r=vec3(v,y,cz);
@@ -11657,8 +11662,8 @@ vec3 camPos(float s){float L=segL();float k=floor(s/L);float f=s-k*L;
     ?'float ang=u_time*'+speed+'*0.35;ro=vec3(sin(ang)*'+dist+','+height+
      ',cos(ang)*'+dist+');fw=normalize(-ro);'
     :turnMode===3
-    ?'float s=mod(u_time*'+speed+'*2.2,segL()*2.0);ro=camPos(s);'+
-     'float ha=headingAngle(s);fw=vec3(sin(ha),0.0,cos(ha));'
+    ?'float s=mod(u_time*'+speed+'*2.2+segL()*0.5,segL()*2.0);ro=camPos(s);'+
+     'fw=normalize(camPos(s+2.4)-ro);'
     :'float zc=mod(u_time*'+speed+'*2.2,600.0);ro=vec3(pathXY(zc),zc);'+
      'fw=normalize(vec3(pathXY(zc+3.0),zc+3.0)-ro);';
   const bankGLSL=camMode===0?'':turnMode===3
