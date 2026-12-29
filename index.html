@@ -272,9 +272,9 @@ details.cgrp[open]>summary:before{content:'\25BE  '}
 .coltab:hover{color:var(--txt)}
 #deck{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;padding:4px 8px 8px;gap:3px}
 .lstrip{flex:none;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);
-  display:grid;grid-template-columns:118px 110px minmax(0,1fr);overflow:hidden;height:76px}
+  display:grid;grid-template-columns:48px 64px minmax(0,1fr);overflow:hidden;height:76px}
 /* Resolume-style V fader + mix mode on the strip's left edge — contained inside */
-.lfad{display:flex;flex-direction:row;align-items:stretch;gap:5px;padding:4px;min-height:0;overflow:hidden}
+.lfad{display:flex;flex-direction:row;align-items:stretch;gap:2px;padding:3px 4px;min-height:0;overflow:hidden}
 .fcol{display:flex;flex-direction:column;align-items:center;gap:2px;min-height:0}
 .fcol .vfad{flex:1;min-height:40px}
 .mcol{display:flex;flex-direction:column;justify-content:center;gap:5px;flex:1;min-width:0}
@@ -296,9 +296,9 @@ details.cgrp[open]>summary:before{content:'\25BE  '}
 .fval{font-size:9px;font-weight:800;color:var(--dim);line-height:1}
 .lfad .lbsel{max-width:48px;font-size:9px;padding:0 1px}
 /* Transition time: compact horizontal slider in the strip's mix column */
-.trow{display:flex;flex-direction:row;align-items:center;gap:3px;width:100%}
-.tsl{flex:1;width:auto;min-width:30px;margin:0;cursor:ew-resize}
-.tval{font-size:8px;font-weight:800;color:var(--dim);line-height:1}
+.trow{display:flex;flex-direction:row;align-items:center;gap:2px;width:100%}
+.tsl{flex:1;width:auto;min-width:0;margin:0;cursor:ew-resize;height:12px}
+.tval{font-size:7px;font-weight:800;color:var(--dim);line-height:1}
 .lstrip.sel{border-color:var(--sel)}
 .layerctl{display:flex;align-items:center;gap:8px;padding:6px 8px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);margin-bottom:6px}
 .lbtn{width:28px;height:28px;font-size:18px;background:#2a3444;color:#e2e8f2;border:none;border-radius:4px;cursor:pointer}
@@ -321,20 +321,20 @@ details.cgrp[open]>summary:before{content:'\25BE  '}
 .gchip{display:inline-flex;align-items:center;gap:6px;background:#1a2130;border:1px solid #2a3444;border-radius:12px;padding:3px 8px;font-size:11px;color:#e2e8f2}
 .gx{background:none;border:none;color:#8b95a8;font-size:13px;cursor:pointer;padding:0;line-height:1}
 .gx:hover{color:#f0524d}
-.lgut{padding:4px 6px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:3px;min-width:0}
-.lrow1{display:flex;align-items:center;gap:4px}
-.lname{font-weight:800;font-size:11px;min-width:28px;text-align:center;cursor:pointer;border:1px solid transparent;
-  background:none;color:var(--txt);padding:2px 4px;border-radius:var(--r)}
-.lgrip{cursor:grab;color:#8b95a8;font-size:13px;padding:2px 6px;user-select:none;-webkit-user-select:none;touch-action:none}
+.lgut{padding:3px 4px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;min-width:0;justify-content:center}
+.lrow1{display:flex;align-items:center;gap:2px}
+.lname{font-weight:800;font-size:10px;min-width:20px;text-align:center;cursor:pointer;border:1px solid transparent;
+  background:none;color:var(--txt);padding:1px 2px;border-radius:var(--r)}
+.lgrip{cursor:grab;color:#8b95a8;font-size:10px;padding:0 1px;user-select:none;-webkit-user-select:none;touch-action:none}
 .lgrip:hover{color:#22d3ee}
 .lgrip:active{cursor:grabbing}
 .lname:hover{border-color:var(--line)}
 .lstrip.sel .lname{background:var(--sel);border-color:var(--sel);color:#fff}
-.tbtn{padding:2px 0;width:24px;font-size:10px;font-weight:800;text-align:center}
+.tbtn{padding:1px 0;width:15px;font-size:9px;font-weight:800;text-align:center}
 .tbtn.onB{background:var(--byp);border-color:var(--byp);color:#111}
 .tbtn.onS{background:var(--solo);border-color:var(--solo);color:#111}
 .lrow2{display:flex;align-items:center;gap:4px}
-.lbsel{max-width:86px;font-size:10px}
+.lbsel{max-width:100%;width:100%;font-size:8px;padding:0 1px}
 .clipgrid{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:3px;padding:4px;min-width:0;height:100%;align-content:stretch}
 .clip{position:relative;height:100%;min-height:0;border-radius:var(--r);background:#141518;border:1px solid #2b2e35;
   color:var(--dim);font-size:9px;font-weight:700;cursor:pointer;display:flex;flex-direction:column;
@@ -976,7 +976,7 @@ button.slon{flex:none;padding:2px 8px;font-size:11px}
    Layout persists in localStorage; Reset layout restores the default. */
 const DOCK_IDS=['deck','transport','output','preview','proptabs','browser','clip'];
 const DOCK_TITLES={deck:'Deck',transport:'Transport',output:'Output',preview:'Preview',proptabs:'Properties',browser:'Browser',clip:'Clip'};
-const DOCK_KEY_BASE='holomapper.dock.v1';
+const DOCK_KEY_BASE='holomapper.dock.v2'; /* v1.9.60: bigger monitors default */
 function dockKey(){var d=(window.HM_DEVICE&&HM_DEVICE.device)||'desktop';return DOCK_KEY_BASE+'.'+d;}
 let dockLayout=null;
 const dockWraps={}; /* id -> .dockpanel element (inner content preserved) */
@@ -995,9 +995,9 @@ if(_dev==='phone'||_dev==='tablet'){
 }
 return{v:2,hidden:[],rows:[
   {h:'auto',cols:[{w:'1fr',panels:[{id:'transport',size:'auto'}]}]},
-  {h:'1fr',cols:[{w:'1.35fr',panels:[{id:'deck',size:'1fr'}]},
-                 {w:'1fr',panels:[{id:'output',size:'1.65fr'},{id:'preview',size:'1fr'}]},
-                 {w:'348px',panels:[{id:'proptabs',size:'1.3fr'},{id:'browser',size:'1fr'},{id:'clip',size:'0.9fr'}]}]}
+  {h:'1fr',cols:[{w:'1fr',panels:[{id:'deck',size:'1fr'}]},
+                 {w:'1.55fr',panels:[{id:'output',size:'1.9fr'},{id:'preview',size:'1.1fr'}]},
+                 {w:'300px',panels:[{id:'proptabs',size:'1.3fr'},{id:'browser',size:'1fr'},{id:'clip',size:'0.9fr'}]}]}
 ]};}
 
 function dockFlexDim(d){return d==='auto'?'0 0 auto':(d==='1fr'?'1 1 0':'0 0 '+d);}
@@ -1458,7 +1458,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.59';
+const APP_VERSION='1.9.60';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -7058,8 +7058,7 @@ function buildDeck(){
     BLENDS.forEach((b,bi)=>bs.appendChild(new Option(b,bi))); bs.value=L.blend;
     bs.addEventListener('change',()=>{ L.blend=parseInt(bs.value,10); saveState(); });
     const fcol=el('div','fcol'); fcol.appendChild(op); fcol.appendChild(fv);
-    const mcol=el('div','mcol'); mcol.appendChild(bs);
-    fad.appendChild(fcol); fad.appendChild(mcol);
+    fad.appendChild(fcol);
     /* Transition time: compact horizontal slider under the mix mode.
        data-ctrl makes it MIDI-learnable; data-val keeps the time label synced. */
     const trw=el('div','trow');
@@ -7074,7 +7073,6 @@ function buildDeck(){
     const tv=el('span','tval',PARAMS[tid].fmt(parseFloat(tr.value)));
     tv.setAttribute('data-val',tid);
     trw.appendChild(tr); trw.appendChild(tv);
-    mcol.appendChild(trw);
     st.appendChild(fad);
     const gut=el('div','lgut');
     const r1=el('div','lrow1');
@@ -7113,6 +7111,8 @@ function buildDeck(){
       r1.appendChild(bg);
     }
     gut.appendChild(r1);
+    gut.appendChild(bs);
+    gut.appendChild(trw);
     st.appendChild(gut);
     const grid=el('div','clipgrid');
     grid.style.gridTemplateColumns='repeat('+clipCount()+',minmax(0,1fr))';
