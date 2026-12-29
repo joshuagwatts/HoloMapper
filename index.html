@@ -366,6 +366,16 @@ details.cgrp[open]>summary:before{content:'\25BE  '}
 .thlab{position:absolute;left:0;right:0;bottom:0;font-size:8px;line-height:1.2;padding:1px 3px 2px;text-align:center;
   color:#dfe3ea;background:linear-gradient(transparent,rgba(0,0,0,.72));white-space:nowrap;overflow:hidden;
   text-overflow:ellipsis;pointer-events:none}
+/* v1.9.68: generic FX thumbnail for effect clips - fills the cthumb box
+   like a source thumb, violet treatment matching the fxclip accent */
+.clip .cthumb{container-type:inline-size}
+.fxthumb{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;overflow:hidden;
+  background:radial-gradient(130% 150% at 50% 0%,rgba(167,139,250,.65),rgba(109,40,217,.42) 46%,#150826 100%),
+  linear-gradient(135deg,#3b1470,#0a0b0e)}
+.fxthumb::before{content:'';position:absolute;inset:0;
+  background:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 6px,transparent 6px 13px)}
+.fxthumb .fxmono{position:relative;font-size:22px;font-size:clamp(14px,36cqw,36px);font-weight:900;
+  letter-spacing:.1em;color:#ede9fe;text-shadow:0 0 14px rgba(168,85,247,.95),0 2px 5px rgba(0,0,0,.75)}
 .clip .cname{flex:none;font-size:11px;line-height:1.25;color:var(--dim);border-top:1px solid #23262c;padding:8px 4px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .clip:hover{border-color:var(--sel)}
@@ -1539,7 +1549,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.67';
+const APP_VERSION='1.9.68';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -7233,6 +7243,7 @@ function syncDeckSel(){
   document.querySelectorAll('#deck .clip').forEach(c=>{
     const i=+c.dataset.i, k=+c.dataset.k;
     c.classList.toggle('fxclip', !!clipBaseAt(i,k)&&(S.clips[i][k]===null||S.clips[i][k]===undefined));
+    c.classList.toggle('empty', (S.clips[i][k]===null||S.clips[i][k]===undefined)&&!clipBaseAt(i,k));
     c.classList.toggle('fired', S.fired[i]===k);
     c.classList.toggle('selc', !!S.sel && S.sel.kind==='clip' && S.sel.i===i && S.sel.c===k);
     c.classList.toggle('queued', pendingFires.some(p=>p.i===i&&p.k===k));
@@ -7756,11 +7767,21 @@ function buildDeck(){
     if(!S.clips[i]) S.clips[i]=Array.from({length:START_COLS},()=>null);
     for(let k=0;k<clipCount();k++){
       const src=S.clips[i][k];
+      const base0=clipBaseAt(i,k);
       const isMulti=S.clipSel&&S.clipSel.some(cc=>cc.i===i&&cc.k===k);
-      const c=el('div','clip'+(src===null||src===undefined?' empty':'')+((S.fired[i]===k)?' fired':'')+((S.sel&&S.sel.kind==='clip'&&S.sel.i===i&&S.sel.c===k)?' selc':'')+(isMulti?' msel':''));
+      const c=el('div','clip'+((src===null||src===undefined)&&!base0?' empty':'')+((S.fired[i]===k)?' fired':'')+((S.sel&&S.sel.kind==='clip'&&S.sel.i===i&&S.sel.c===k)?' selc':'')+(isMulti?' msel':''));
       c.dataset.i=i; c.dataset.k=k;
       const th=el('div','cthumb');
-      if(src===null||src===undefined){ th.textContent='+'; }
+      if((src===null||src===undefined)&&base0){
+        /* v1.9.68: effect clip is occupied - generic FX thumbnail in place
+           of the empty-slot +, name overlay like a source thumb */
+        const fxth=el('div','fxthumb');
+        fxth.appendChild(el('span','fxmono','FX'));
+        th.appendChild(fxth);
+        const stacked=(S.clipFx&&S.clipFx[i]&&S.clipFx[i][k])?S.clipFx[i][k].length:0;
+        th.appendChild(el('span','thlab',fxInstLabel(base0)+(stacked?' +'+stacked:'')));
+      }
+      else if(src===null||src===undefined){ th.textContent='+'; }
       else{
         const tcv=document.createElement('canvas');
         tcv.className='thcv'; tcv.width=THW; tcv.height=THH;
@@ -7768,7 +7789,6 @@ function buildDeck(){
         const tlb=el('span','thlab',srcName(src).split(' ')[0]);
         th.appendChild(tlb);
       }
-      const base0=clipBaseAt(i,k);
       th.title=(src===null||src===undefined)
         ? (base0?('TRIGGER effect clip '+fxInstLabel(base0)+' on '+LAYER_NAMES[i]+' — processes the layers below'):'Empty slot \u2014 right-click to assign a source')
         : ('TRIGGER '+srcName(src)+' on '+LAYER_NAMES[i]+' (quantized: '+(S.snap||'bar')+')');
