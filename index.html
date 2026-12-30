@@ -727,8 +727,10 @@ html[data-device="phone"] .srcrow{min-height:48px;font-size:14px}
 .nept{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;}
 .nepname{font-size:13px;font-weight:700;margin:8px 0 6px;color:var(--acc2);}
 .nepgrp .prow{margin-bottom:8px;}
-#nepal{position:absolute;width:220px;max-height:70%;overflow-y:auto;background:#161b26;
+#nepal{position:absolute;width:250px;max-height:70%;overflow-y:auto;background:#161b26;
   border:1px solid var(--acc);border-radius:8px;z-index:5;box-shadow:0 8px 30px rgba(0,0,0,.6);}
+#nepalsearch{display:block;width:calc(100% - 16px);margin:0 8px 6px;padding:6px 8px;background:#0d1017;border:1px solid var(--line);border-radius:6px;color:var(--txt);font-size:12px;outline:none;}
+#nepalsearch:focus{border-color:var(--acc2);}
 .nepalt{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;
   font-weight:700;font-size:12px;border-bottom:1px solid var(--line);}
 .nepalt .nx{cursor:pointer;color:var(--dim);}
@@ -1549,7 +1551,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.68';
+const APP_VERSION='1.9.69';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -11652,14 +11654,14 @@ const NPORT_MAT={label:'mat',kind:'mat'};
 const NPORT_SDF={label:'sdf',kind:'sdf'};
 const NPORT_FIELD={label:'field',kind:'field'};
 const NTYPES={
-  src:{label:'Source',group:'Sources',color:'#a78bfa',outs:[NPORT_TEX],
+  src:{label:'Source',group:'Source',color:'#a78bfa',outs:[NPORT_TEX],
     params:[
       {k:'src',label:'Source',kind:'discrete',def:0,
        opts:['Layer Input','Tunnel','Flow Field','Nebula','Plugin','Cloner 3D']},
     ]},
-  cloner3d:{label:'Cloner 3D',group:'3D',color:'#22d3ee',outs:[NPORT_TEX],
+  cloner3d:{label:'Cloner 3D',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
     params:[]},
-  particles3d:{label:'Particles 3D',group:'3D',color:'#22d3ee',outs:[NPORT_TEX],
+  particles3d:{label:'Particles 3D',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
     params:[
       {k:'count',label:'Count',def:0.3,map:v=>Math.round(40+v*3960),fmt:v=>String(Math.round(40+v*3960))},
       {k:'size',label:'Size',def:0.35,map:v=>1+v*13,fmt:v=>(1+v*13).toFixed(1)+'px'},
@@ -11674,15 +11676,25 @@ const NTYPES={
       {k:'twk',label:'Twinkle',def:0.4},
       {k:'loop',label:'Loop Length',def:0.25,map:v=>2+v*30,fmt:v=>(2+v*30).toFixed(1)+'s loop'},
     ]},
-  mesh3d:{label:'Mesh',group:'3D',color:'#fb923c',outs:[NPORT_MESH],
+  mesh3d:{label:'Mesh',group:'Mesh',color:'#fb923c',outs:[NPORT_MESH],
     params:[
       {k:'mesh',label:'Mesh',kind:'discrete',def:0,
        opts:['Icosahedron','Torus Knot','Box','Tetra','Torus','Cone','Cylinder','Capsule','Helix','Star','Gem','Diamond','Quad']},
       {k:'scale',label:'Scale',def:0.45,map:v=>0.3+v*2.2,fmt:v=>(0.3+v*2.2).toFixed(2)+'x'},
       {k:'spin',label:'Spin',def:0.25,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
       {k:'tilt',label:'Tilt',def:0.5,map:v=>(v-0.5)*120,fmt:v=>Math.round((v-0.5)*120)+'\u00B0'},
+      {k:'px',label:'Position X',def:0.5,map:v=>(v-0.5)*6,fmt:v=>((v-0.5)*6).toFixed(2)},
+      {k:'py',label:'Position Y',def:0.5,map:v=>(v-0.5)*6,fmt:v=>((v-0.5)*6).toFixed(2)},
+      {k:'pz',label:'Position Z',def:0.5,map:v=>(v-0.5)*6,fmt:v=>((v-0.5)*6).toFixed(2)},
+      {k:'rx',label:'Rotation X',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
+      {k:'ry',label:'Rotation Y',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
+      {k:'rz',label:'Rotation Z',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
+      {k:'sx',label:'Scale X',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
+      {k:'sy',label:'Scale Y',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
+      {k:'sz',label:'Scale Z',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
     ]},
-  material3d:{label:'Material',group:'3D',color:'#f472b6',outs:[NPORT_MAT],
+  material3d:{label:'Material',group:'Material',color:'#f472b6',
+    ins:[{label:'color tex'},{label:'rough tex'},{label:'glow tex'},{label:'disp tex'}],outs:[NPORT_MAT],
     params:[
       {k:'shader',label:'Shader',kind:'discrete',def:0,
        opts:['Standard Lit','Fresnel Glow','Plasma']},
@@ -11703,8 +11715,16 @@ const NTYPES={
       {k:'sss',label:'SSS Amount',def:0.47,map:v=>v*1.5,fmt:v=>(v*1.5).toFixed(2)},
       {k:'texScale',label:'Texture Scale',def:0.24,map:v=>0.2+v*5.8,fmt:v=>(0.2+v*5.8).toFixed(1)},
       {k:'texAmt',label:'Texture Amount',def:0.5},
+      {k:'metal',label:'Metallic',def:0},
+      {k:'emis',label:'Emissive',def:0,map:v=>v*3,fmt:v=>(v*3).toFixed(2)},
+      {k:'glass',label:'Glass',def:0,map:v=>v>=0.5?1:0,fmt:v=>v>=0.5?'On':'Off'},
+      {k:'ior',label:'Glass IOR',def:0.5,map:v=>1+v,fmt:v=>(1+ +v).toFixed(2)},
+      {k:'mapScale',label:'Map Scale',def:0.3,map:v=>0.25+v*4.75,fmt:v=>(0.25+v*4.75).toFixed(2)},
+      {k:'mapOffX',label:'Map Offset X',def:0.5,map:v=>(v-0.5)*2,fmt:v=>((v-0.5)*2).toFixed(2)},
+      {k:'mapOffY',label:'Map Offset Y',def:0.5,map:v=>(v-0.5)*2,fmt:v=>((v-0.5)*2).toFixed(2)},
+      {k:'mapRot',label:'Map Rotation',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
     ]},
-  scene3d:{label:'3D Scene',group:'3D',color:'#22d3ee',ins:[NPORT_MESH,NPORT_MAT,NPORT_TEX],outs:[NPORT_TEX],
+  scene3d:{label:'3D Scene',group:'Render',color:'#22d3ee',ins:[{label:'mesh',kind:'mesh'},{label:'material',kind:'mat'},{label:'backdrop'},{label:'lights',kind:'light'},{label:'environment',kind:'env'},{label:'camera',kind:'camera'}],outs:[NPORT_TEX],
     params:[
       {k:'dist',label:'Cam Distance',def:0.3,map:v=>2.2+v*7,fmt:v=>(2.2+v*7).toFixed(1)+'m'},
       {k:'az',label:'Cam Orbit',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
@@ -11717,6 +11737,7 @@ const NTYPES={
        opts:['Sphere','Box','Box Frame','Torus','Cylinder','Capsule','Octahedron','Gyroid','Mandelbulb','Plane','Cone','Hex Prism','Ellipsoid','Menger']},
       {k:'size',label:'Size',def:0.4,map:v=>0.1+v*2.1,fmt:v=>(0.1+v*2.1).toFixed(2)},
       {k:'param',label:'Shape Amount',def:0.35},
+      {k:'round',label:'Roundness',def:0.18,map:v=>v*0.35,fmt:v=>(v*0.35).toFixed(2)},
     ]},
   sdfwarp:{label:'SDF Warp',group:'SDF',color:'#fcb507',ins:[NPORT_SDF],outs:[NPORT_SDF],
     params:[
@@ -11745,7 +11766,7 @@ const NTYPES={
       {k:'amt',label:'Amount',def:0.5},
     ]},
   sdfrender:{label:'SDF Render',group:'SDF',color:'#e86fd0',
-    ins:[NPORT_SDF,NPORT_MAT,NPORT_FIELD,NPORT_TEX],outs:[NPORT_TEX],
+    ins:[{label:'sdf',kind:'sdf'},{label:'material',kind:'mat'},{label:'field',kind:'field'},{label:'backdrop'},{label:'lights',kind:'light'},{label:'environment',kind:'env'},{label:'camera',kind:'camera'}],outs:[NPORT_TEX],
     params:[
       {k:'cam',label:'Camera',kind:'discrete',def:0,
        opts:['Orbit','Hall','Box Travel']},
@@ -11761,7 +11782,65 @@ const NTYPES={
       {k:'glow',label:'Glow',def:0.4,map:v=>v*1.2,fmt:v=>(v*1.2).toFixed(2)},
       {k:'steps',label:'Quality Steps',def:0.46,map:v=>Math.round(32+v*168),fmt:v=>String(Math.round(32+v*168))},
     ]},
-  feedback:{label:'Feedback',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  light3d:{label:'Light',group:'Light',color:'#fde68a',
+    ins:[{label:'lights in',kind:'light'}],outs:[{label:'lights',kind:'light'}],
+    params:[
+      {k:'kind',label:'Type',kind:'discrete',def:0,opts:['Directional','Point','Spot']},
+      {k:'px',label:'Position X',def:0.62,map:v=>(v-0.5)*10,fmt:v=>((v-0.5)*10).toFixed(1)},
+      {k:'py',label:'Position Y',def:0.68,map:v=>(v-0.5)*10,fmt:v=>((v-0.5)*10).toFixed(1)},
+      {k:'pz',label:'Position Z',def:0.6,map:v=>(v-0.5)*10,fmt:v=>((v-0.5)*10).toFixed(1)},
+      {k:'hue',label:'Hue',def:0.11,fmt:v=>Math.round(v*360)+'\u00B0'},
+      {k:'sat',label:'Saturation',def:0.25,map:v=>v*1.2,fmt:v=>(v*1.2).toFixed(2)},
+      {k:'inten',label:'Intensity',def:0.45,map:v=>v*2.5,fmt:v=>(v*2.5).toFixed(2)},
+      {k:'shadow',label:'Shadow (key light)',def:0.5,map:v=>v>=0.5?1:0,fmt:v=>v>=0.5?'On':'Off'},
+      {k:'angle',label:'Spot Angle',def:0.4,map:v=>10+v*70,fmt:v=>Math.round(10+v*70)+'\u00B0'},
+    ]},
+  env3d:{label:'Environment',group:'Environment',color:'#7dd3fc',outs:[{label:'env',kind:'env'}],
+    params:[
+      {k:'skyHue',label:'Sky Hue',def:0.58,fmt:v=>Math.round(v*360)+'\u00B0'},
+      {k:'skySat',label:'Sky Saturation',def:0.55,map:v=>v*1.2,fmt:v=>(v*1.2).toFixed(2)},
+      {k:'skyVal',label:'Sky Brightness',def:0.3,map:v=>v*1.6,fmt:v=>(v*1.6).toFixed(2)},
+      {k:'gndHue',label:'Ground Hue',def:0.75,fmt:v=>Math.round(v*360)+'\u00B0'},
+      {k:'gndVal',label:'Ground Brightness',def:0.18,map:v=>v*1.2,fmt:v=>(v*1.2).toFixed(2)},
+      {k:'inten',label:'Env Intensity',def:0.45,map:v=>v*2,fmt:v=>(v*2).toFixed(2)},
+      {k:'fogHue',label:'Fog Hue',def:0.6,fmt:v=>Math.round(v*360)+'\u00B0'},
+      {k:'fogAmt',label:'Fog Amount',def:0.12,map:v=>v*0.6,fmt:v=>(v*0.6).toFixed(2)},
+      {k:'exposure',label:'Exposure',def:0.22,map:v=>0.3+v*1.7,fmt:v=>(0.3+v*1.7).toFixed(2)},
+      {k:'tone',label:'Tonemap',kind:'discrete',def:0.5,opts:['None','AgX','ACES']},
+    ]},
+  camera3d:{label:'Camera',group:'Camera',color:'#a5b4fc',outs:[{label:'camera',kind:'camera'}],
+    params:[
+      {k:'dist',label:'Distance',def:0.32,map:v=>2+v*8,fmt:v=>(2+v*8).toFixed(1)+'m'},
+      {k:'az',label:'Orbit',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
+      {k:'el',label:'Height',def:0.58,map:v=>-3+v*6,fmt:v=>(-3+v*6).toFixed(1)+'m'},
+      {k:'fov',label:'FOV',def:0.4,map:v=>25+v*75,fmt:v=>Math.round(25+v*75)+'\u00B0'},
+      {k:'auto',label:'Auto Orbit',def:0.2,map:v=>(v-0.2)*1.25,fmt:v=>((v-0.2)*1.25).toFixed(2)+'x'},
+    ]},
+  texgen:{label:'Texture',group:'Source',color:'#37c8d9',outs:[NPORT_TEX],
+    params:[
+      {k:'kind',label:'Pattern',kind:'discrete',def:0,
+       opts:['Noise','Voronoi','Checker','Gradient','Stripes','Marble','Rings']},
+      {k:'scale',label:'Scale',def:0.3,map:v=>0.5+v*11.5,fmt:v=>(0.5+v*11.5).toFixed(1)},
+      {k:'speed',label:'Speed',def:0.2,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
+      {k:'hue',label:'Hue',def:0.58,fmt:v=>Math.round(v*360)+'\u00B0'},
+      {k:'sat',label:'Saturation',def:0.6,map:v=>v*1.4,fmt:v=>(v*1.4).toFixed(2)},
+      {k:'contrast',label:'Contrast',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)},
+    ]},
+  deformer:{label:'Deformer',group:'Deformer',color:'#4ade80',
+    ins:[{label:'mesh',kind:'mesh'}],outs:[{label:'mesh',kind:'mesh'}],
+    params:[
+      {k:'kind',label:'Deform',kind:'discrete',def:0,
+       opts:['Bend','Twist','Taper','Noise Displace','Inflate']},
+      {k:'amt',label:'Amount',def:0.6,map:v=>(v-0.5)*2,fmt:v=>((v-0.5)*2).toFixed(2)},
+      {k:'axis',label:'Axis',kind:'discrete',def:0.5,opts:['X','Y','Z']},
+      {k:'freq',label:'Frequency',def:0.3,map:v=>0.5+v*7.5,fmt:v=>(0.5+v*7.5).toFixed(1)},
+      {k:'speed',label:'Speed',def:0.2,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
+    ]},
+  subin:{label:'Sub In',group:'Utility',color:'#e879f9',outs:[NPORT_TEX],locked:true},
+  subnetwork:{label:'Subnetwork',group:'Utility',color:'#e879f9',
+    ins:[{label:'in'}],outs:[{label:'out'}],
+    params:[]},
+  feedback:{label:'Feedback',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'trails',label:'Trails',def:0.55},
       {k:'offx',label:'Position X',def:0.5,map:v=>(v-0.5)*0.15,fmt:v=>((v-0.5)*0.15).toFixed(3)},
@@ -11775,14 +11854,14 @@ const NTYPES={
       {k:'hue',label:'Hue Shift',def:0.5,map:v=>(v-0.5)*3.0,fmt:v=>Math.round((v-0.5)*172)+'\u00B0'},
       {k:'sat',label:'Saturate',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
     ]},
-  kaleido:{label:'Kaleidoscope',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  kaleido:{label:'Kaleidoscope',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'seg',label:'Segments',def:0.4,map:v=>Math.round(2+v*10),fmt:v=>String(Math.round(2+v*10))},
       {k:'ang',label:'Angle',def:0,map:v=>v*6.2832,fmt:v=>Math.round(v*360)+'\u00B0'},
     ]},
-  glitch:{label:'Glitch',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  glitch:{label:'Glitch',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[{k:'amt',label:'Amount',def:0.35}]},
-  grade:{label:'Grade',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  grade:{label:'Grade',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'bri',label:'Brightness',def:0.5,map:v=>0.2+v*1.6,fmt:v=>(0.2+v*1.6).toFixed(2)},
       {k:'con',label:'Contrast',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)},
@@ -11790,17 +11869,17 @@ const NTYPES={
       {k:'vig',label:'Vignette',def:0.28,map:v=>v*0.9,fmt:v=>Math.round(v*90)+'%'},
       {k:'grain',label:'Grain',def:0.2,map:v=>v*0.25,fmt:v=>Math.round(v*25)+'%'},
     ]},
-  bloom:{label:'Bloom',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  bloom:{label:'Bloom',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'thr',label:'Threshold',def:0.55,map:v=>v*2.5,fmt:v=>(v*2.5).toFixed(2)},
       {k:'str',label:'Strength',def:0.4,map:v=>v*3,fmt:v=>(v*3).toFixed(2)},
     ]},
-  mirror:{label:'Mirror',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  mirror:{label:'Mirror',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'mode',label:'Mode',def:0,map:v=>Math.floor(clamp(v,0,1)*2.999),fmt:v=>['Horizontal','Vertical','Quadrant'][Math.floor(clamp(v,0,1)*2.999)]},
       {k:'pos',label:'Position',def:0.5,fmt:v=>Math.round(v*100)+'%'},
     ]},
-  automask:{label:'Auto Mask',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  automask:{label:'Auto Mask',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'mode',label:'Mode',def:0,map:v=>Math.floor(clamp(v,0,1)*1.999),fmt:v=>['Luma','Chroma'][Math.floor(clamp(v,0,1)*1.999)]},
       {k:'thr',label:'Threshold',def:0.5},
@@ -11808,30 +11887,30 @@ const NTYPES={
       {k:'key',label:'Key Hue',def:0.33,fmt:v=>Math.round(v*360)+'\u00B0'},
       {k:'inv',label:'Invert',def:0,kind:'toggle'},
     ]},
-  colorize:{label:'Colorize',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  colorize:{label:'Colorize',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'pal',label:'Palette',def:0,map:v=>Math.floor(clamp(v,0,1)*4.999),fmt:v=>['Ember','Ice','Acid','Ultra','Custom'][Math.floor(clamp(v,0,1)*4.999)]},
       {k:'amt',label:'Amount',def:0.8},
       {k:'hueA',label:'Hue A',def:0.05,fmt:v=>Math.round(v*360)+'\u00B0'},
       {k:'hueB',label:'Hue B',def:0.13,fmt:v=>Math.round(v*360)+'\u00B0'},
     ]},
-  xform:{label:'Transform',group:'FX',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
+  xform:{label:'Transform',group:'Post',color:'#f59e0b',ins:[NPORT_TEX],outs:[NPORT_TEX],
     params:[
       {k:'scale',label:'Scale',def:0.5,map:v=>0.25+v*3.75,fmt:v=>(0.25+v*3.75).toFixed(2)+'x'},
       {k:'rot',label:'Rotate',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
       {k:'tx',label:'Move X',def:0.5,map:v=>(v-0.5)*2,fmt:v=>((v-0.5)*2).toFixed(2)},
       {k:'ty',label:'Move Y',def:0.5,map:v=>(v-0.5)*2,fmt:v=>((v-0.5)*2).toFixed(2)},
     ]},
-  blend:{label:'Blend',group:'Utility',color:'#38bdf8',ins:[{label:'A'},{label:'B'}],outs:[NPORT_TEX],
+  blend:{label:'Blend',group:'Post',color:'#38bdf8',ins:[{label:'A'},{label:'B'}],outs:[NPORT_TEX],
     params:[
       {k:'mode',label:'Mode',kind:'discrete',def:0,opts:BLENDS},
       {k:'op',label:'Opacity',def:1},
     ]},
-  output:{label:'Output',group:'Utility',color:'#34d399',ins:[NPORT_TEX],outs:[],locked:true},
-  lfo:{label:'LFO',group:'Modulation',color:'#5eead4',ins:[],outs:[],locked:true,isMod:true},
-  audiof:{label:'Audio Follow',group:'Modulation',color:'#5eead4',ins:[],outs:[],locked:true,isMod:true},
+  output:{label:'Output',group:'Output',color:'#34d399',ins:[NPORT_TEX],outs:[],locked:true},
+  lfo:{label:'LFO',group:'Utility',color:'#5eead4',ins:[],outs:[],locked:true,isMod:true},
+  audiof:{label:'Audio Follow',group:'Utility',color:'#5eead4',ins:[],outs:[],locked:true,isMod:true},
 };
-const N_GROUPS=['Sources','3D','SDF','FX','Modulation','Utility'];
+const N_GROUPS=['Source','Mesh','Material','Deformer','Light','Environment','Camera','SDF','Render','Post','Utility','Output'];
 
 /* ---------- graph state ---------- */
 function nodeParamId(i,nid,k){ return 'L'+i+'.N'+nid+'.'+k; }
@@ -11868,6 +11947,22 @@ function validGraph(g){
     if(!n||typeof n.id!=='number'||!NTYPES[n.type]||typeof n.x!=='number'||typeof n.y!=='number') return null;
     if(ids.has(n.id)) return null; ids.add(n.id);
     if(!n.p||typeof n.p!=='object') n.p={};
+    if(n.type==='subnetwork'&&n.sub){
+      const sg=n.sub;
+      if(!Array.isArray(sg.nodes)||!Array.isArray(sg.wires)||typeof sg.seq!=='number') n.sub=null;
+      else{
+        const sids=new Set(); let ok=true;
+        for(const sn of sg.nodes){
+          if(!sn||typeof sn.id!=='number'||!NTYPES[sn.type]||sn.type==='subnetwork') ok=false;
+          else{ sids.add(sn.id); if(!sn.p||typeof sn.p!=='object') sn.p={}; }
+        }
+        if(!ok) n.sub=null;
+        else{
+          sg.wires=sg.wires.filter(w=>w&&w.f&&w.t&&sids.has(w.f.n)&&sids.has(w.t.n));
+          if(typeof sg.rev!=='number') sg.rev=0;
+        }
+      }
+    }
   }
   g.wires=g.wires.filter(w=>w&&w.f&&w.t&&ids.has(w.f.n)&&ids.has(w.t.n)&&w.f.n!==w.t.n);
   if(typeof g.rev!=='number') g.rev=0;
@@ -11891,10 +11986,12 @@ function ensureAllGraphs(){
     if(!g) g=defaultGraph(i);
     g=repairGraph(i,g);
     S.graphs[i]=g;
-    for(const n of g.nodes){
+    const regAll=(nodes)=>{ for(const n of nodes){
       const def=NTYPES[n.type];
       if(def&&def.params) for(const pd of def.params) regNodeParam(i,n.id,pd);
-    }
+      if(n.type==='subnetwork'&&n.sub) regAll(n.sub.nodes);
+    }};
+    regAll(g.nodes);
     invalidateGraph(i);
   }
 }
@@ -11978,9 +12075,36 @@ void main(){
   O=vec4(mix(a,applyBlend(a,b,u_mode),u_op),1.0);
 }`;
 let nodeProgsReady=false;
+const SRC_TEXGEN=`#version 300 es
+precision highp float; in vec2 v_uv; out vec4 o;
+uniform float u_t,u_kind,u_scale,u_hue,u_sat,u_contrast;
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){float a=0.5,s=0.0;for(int k=0;k<5;k++){s+=a*vnoise(p);p=p*2.03+17.3;a*=0.5;}return s;}
+vec3 hsv2rgb(vec3 c){vec3 r=clamp(abs(mod(c.x*6.0+vec3(0.0,4.0,2.0),6.0)-3.0)-1.0,0.0,1.0);
+ return c.z*mix(vec3(1.0),r,c.y);}
+void main(){
+ vec2 p=(v_uv-0.5)*u_scale;
+ float v=0.0; int kind=int(u_kind+0.5);
+ if(kind==0){ v=fbm(p+vec2(u_t*0.13,u_t*0.07)); }
+ else if(kind==1){ vec2 g=p*1.6; vec2 ip=floor(g),fp=fract(g); float d=8.0;
+   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+     vec2 o2=vec2(float(x),float(y));
+     vec2 pt=o2+0.5+0.4*vec2(sin(u_t*0.7+6.2831*hash(ip+o2)),cos(u_t*0.6+6.2831*hash(ip+o2+9.0)));
+     d=min(d,length(fp-pt)); }
+   v=1.0-clamp(d,0.0,1.0); }
+ else if(kind==2){ vec2 g=floor(p*2.0); v=mod(g.x+g.y,2.0); }
+ else if(kind==3){ v=v_uv.y; }
+ else if(kind==4){ v=0.5+0.5*sin((p.x+p.y)*6.2831-u_t*2.0); }
+ else if(kind==5){ v=0.5+0.5*sin((p.x+fbm(p*1.4+u_t*0.05)*3.0)*6.2831); }
+ else { v=0.5+0.5*sin(length(p)*12.566-u_t*2.5); }
+ v=clamp((v-0.5)*u_contrast+0.5,0.0,1.0);
+ o=vec4(hsv2rgb(vec3(u_hue+0.12*(v-0.5),u_sat,0.08+0.92*v)),1.0);
+}`;
 function ensureNodeProgs(){
   if(nodeProgsReady) return true;
-  const jobs=[['xform',SRC_XFORM],['blend2',SRC_BLEND2],['copyexact',SRC_COPYEXACT]];
+  const jobs=[['xform',SRC_XFORM],['blend2',SRC_BLEND2],['copyexact',SRC_COPYEXACT],['texgen',SRC_TEXGEN]];
   for(const [name,fs] of jobs){
     const pr=makeProgram(VERT,fs);
     if(!pr){ showErr('Shader "'+name+'" failed: '+lastGlslErr); return false; }
@@ -12099,6 +12223,35 @@ function renderNodeTex(i,nd,t,ins,T,srcOv){
     case 'src':{
       const sv=Math.round(eff(idp+'src')*srcCount());
       renderLayerInto(i,t,T, sv===0?srcOv:sv-1, srcOv!==undefined);
+      break;
+    }
+    case 'texgen':{
+      const P=PROG.texgen;
+      gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb); gl.viewport(0,0,T.w,T.h);
+      gl.useProgram(P);
+      gl.uniform1f(U(P,'u_t'),t*neff(i,nd.id,'speed'));
+      gl.uniform1f(U(P,'u_kind'),Math.round(eff(idp+'kind')*6));
+      gl.uniform1f(U(P,'u_scale'),neff(i,nd.id,'scale'));
+      gl.uniform1f(U(P,'u_hue'),eff(idp+'hue'));
+      gl.uniform1f(U(P,'u_sat'),neff(i,nd.id,'sat'));
+      gl.uniform1f(U(P,'u_contrast'),neff(i,nd.id,'contrast'));
+      quadDraw();
+      break;
+    }
+    case 'subin':{
+      const inTex=_subInTex[i]; if(!inTex){ noIn(); break; }
+      const Pc=PROG.copy; gl.useProgram(Pc); setTex(Pc,'u_tex',0,inTex);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb); gl.viewport(0,0,T.w,T.h); quadDraw();
+      break;
+    }
+    case 'subnetwork':{
+      /* inner graph evaluated by evalSubnetwork (defined with the
+         grouping UI); falls back to pass-through when empty */
+      if(!evalSubnetwork(i,nd,t,ins,T,srcOv)){
+        const inTex=ins[0]; if(!inTex){ noIn(); break; }
+        const Pc=PROG.copy; gl.useProgram(Pc); setTex(Pc,'u_tex',0,inTex);
+        gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb); gl.viewport(0,0,T.w,T.h); quadDraw();
+      }
       break;
     }
     case 'scene3d':{ renderScene3D(i,nd,t,ins,T); break; }
@@ -12260,6 +12413,16 @@ function renderNodeTex(i,nd,t,ins,T,srcOv){
     default: noIn();
   }
 }
+const _subInTex=Array(MAX_LAYERS).fill(null);
+function evalSubnetwork(i,nd,t,ins,T,srcOv){
+  if(!nd.sub||!nd.sub.nodes.some(n=>n.type==='output')) return false;
+  const outer=S.graphs[i];
+  _subInTex[i]=ins[0]||null;
+  S.graphs[i]=nd.sub; invalidateGraph(i);
+  try{ evalGraph(i,t,srcOv,T); }
+  finally{ S.graphs[i]=outer; invalidateGraph(i); _subInTex[i]=null; }
+  return true;
+}
 function renderOutputNode(i,nd,t,wiresByT,texOf,outT){
   const T=outT||layerT[i];
   clearTex(T);
@@ -12305,7 +12468,10 @@ function graphKey(i){
   const g=S.graphs[i];
   return g.nodes.length+':'+g.wires.length+':'+(g.rev||0);
 }
-function touchGraph(i){ const g=S.graphs[i]; g.rev=(g.rev||0)+1; invalidateGraph(i); }
+function touchGraph(i){ const g=S.graphs[i]; g.rev=(g.rev||0)+1;
+  if(typeof neNav!=='undefined'&&neOpen&&i===neLayer&&neNav.length)
+    neNav[neNav.length-1].node.sub.rev=(neNav[neNav.length-1].node.sub.rev||0)+1;
+  invalidateGraph(i); }
 function evalGraph(i,t,srcOv,outT){
   if(!ensureNodeProgs()) throw new Error('node shaders failed');
   const g=S.graphs[i];
@@ -12328,7 +12494,11 @@ function evalGraph(i,t,srcOv,outT){
     if(nd.type==='lfo'||nd.type==='audiof') continue;
     if(nd.type==='output'){ renderOutputNode(i,nd,t,wiresByT,texOf,outT); continue; }
     const def=NTYPES[nd.type];
-    if(def&&def.outs&&def.outs[0]&&def.outs[0].kind&&def.outs[0].kind!=='tex'){ evalNodeData(i,nd,t); continue; }
+    if(def&&def.outs&&def.outs[0]&&def.outs[0].kind&&def.outs[0].kind!=='tex'){
+      for(const k in _dataIns) delete _dataIns[k];
+      for(const w of (wiresByT[nd.id]||[])) _dataIns[w.t.p]=_dataOf[i][w.f.n];
+      evalNodeData(i,nd,t); continue;
+    }
     const T=nodeTarget(i,nd.id);
     for(const k in _ins) delete _ins[k];
     for(const k in _dataIns) delete _dataIns[k];
@@ -12354,11 +12524,98 @@ function matShaderOptions(){
   for(const im of S.imports) o.push('Shader: '+(im.name||'import'));
   return o;
 }
+/* ---- shared render lighting (mesh scene + SDF render) ----
+   Data model is renderer-agnostic: lights[] / env / camera plain
+   objects from nodes. Tier-1 WebGL2 core: forward GGX PBR, one
+   shadow-casting key light (shadow map on mesh, penumbra march on
+   SDF), hemisphere/SH-style sky ambient, fog, AgX/ACES tonemap.
+   Deferred G-buffer, screen-space GI, probe grid and SSR are the
+   named next tiers, not faked here. */
+let neViewMode=0; /* 0 Beauty 1 Wireframe 2 Clay 3 Normals 4 Depth 5 Clown */
+const NE_VIEW_MODES=['Beauty','Wireframe','Clay','Normals','Depth','Clown'];
+function defaultLights(){
+  return [{kind:0,pos:[2.2,3.4,2.8],col:[1,0.96,0.9],inten:1.7,shadow:true,angle:40}];
+}
+function defaultEnv(){
+  return {kind:'env',sky:[0.16,0.24,0.45],gnd:[0.05,0.03,0.09],inten:0.85,
+    fog:[0.05,0.07,0.14],fogAmt:0.05,exposure:0.68,tone:1};
+}
+function rigFromIns(lightIdx,envIdx){
+  const ld=_dataIns[lightIdx], ev=_dataIns[envIdx];
+  return {lights:(ld&&ld.kind==='light'&&ld.lights.length)?ld.lights.slice(0,4):defaultLights(),
+          env:(ev&&ev.kind==='env')?ev:defaultEnv()};
+}
+function setRigUniforms(P,rig,eye){
+  const L=rig.lights;
+  gl.uniform1i(U(P,'u_nLights'),L.length);
+  for(let k=0;k<4;k++){
+    const l=L[k]||L[0];
+    gl.uniform3f(U(P,'u_lightPos['+k+']'),l.pos[0],l.pos[1],l.pos[2]);
+    gl.uniform3f(U(P,'u_lightCol['+k+']'),l.col[0]*l.inten,l.col[1]*l.inten,l.col[2]*l.inten);
+    gl.uniform1f(U(P,'u_lightKind['+k+']'),l.kind);
+    gl.uniform1f(U(P,'u_lightCos['+k+']'),Math.cos((l.angle||40)*Math.PI/180));
+  }
+  const e=rig.env;
+  gl.uniform3f(U(P,'u_skyCol'),e.sky[0],e.sky[1],e.sky[2]);
+  gl.uniform3f(U(P,'u_gndCol'),e.gnd[0],e.gnd[1],e.gnd[2]);
+  gl.uniform1f(U(P,'u_envInten'),e.inten);
+  gl.uniform3f(U(P,'u_fogCol'),e.fog[0],e.fog[1],e.fog[2]);
+  gl.uniform1f(U(P,'u_fogAmt'),e.fogAmt);
+  gl.uniform1f(U(P,'u_exposure'),e.exposure);
+  gl.uniform1f(U(P,'u_tone'),e.tone);
+  gl.uniform1f(U(P,'u_viewMode'),neViewMode);
+  if(eye) gl.uniform3f(U(P,'u_eye'),eye[0],eye[1],eye[2]);
+}
+const RIG_GLSL=`
+uniform vec3 u_lightPos[4];uniform vec3 u_lightCol[4];
+uniform float u_lightKind[4];uniform float u_lightCos[4];
+uniform int u_nLights;
+uniform vec3 u_skyCol,u_gndCol,u_fogCol,u_eye;
+uniform float u_envInten,u_fogAmt,u_exposure,u_tone,u_viewMode;
+vec3 envGrad(vec3 d){
+ return mix(u_gndCol,u_skyCol,clamp(0.5+0.5*d.y,0.0,1.0))*u_envInten;}
+vec3 agx(vec3 c){
+ const mat3 m=mat3(0.8424790623,0.0423282423,0.0423756549,
+  0.0784335999,0.8784686365,0.0784335999,
+  0.0792237451,0.0791661275,0.8791429738);
+ const mat3 mi=mat3(1.1968790051,-0.0528968518,-0.0529716355,
+  -0.0980208811,1.1519031299,-0.0980434501,
+  -0.0990297445,-0.0989611768,1.1510736726);
+ c=m*c; c=clamp((log2(max(c,1e-10))+12.47393)/16.5,0.0,1.0);
+ c=c*c*(3.0-2.0*c); return mi*c;}
+vec3 tonemap(vec3 c){
+ c*=u_exposure;
+ if(u_tone<0.5)return c;
+ if(u_tone<1.5)return agx(c);
+ return clamp(c*(2.51*c+0.03)/(c*(2.43*c+0.59)+0.14),0.0,1.0);}
+vec3 applyFog(vec3 c,float dist){
+ float f=1.0-exp(-u_fogAmt*u_fogAmt*dist*dist*2.2);
+ return mix(c,u_fogCol,clamp(f,0.0,1.0));}
+vec3 viewModeCol(vec3 col,vec3 n,float dist,vec3 clown){
+ if(u_viewMode<0.5)return col;
+ if(u_viewMode<2.5)return col;
+ if(u_viewMode<3.5)return n*0.5+0.5;
+ if(u_viewMode<4.5){float d=clamp(1.0-dist*0.09,0.0,1.0);return vec3(d);}
+ return clown;}
+`;
 function evalNodeData(i,nd,t){
   const idp='L'+i+'.N'+nd.id+'.';
   if(nd.type==='mesh3d'){
     _dataOf[i][nd.id]={kind:'mesh',geo:Math.min(12,Math.round(eff(idp+'mesh')*12)),
-      scale:neff(i,nd.id,'scale'),spin:neff(i,nd.id,'spin'),tilt:neff(i,nd.id,'tilt')};
+      scale:neff(i,nd.id,'scale'),spin:neff(i,nd.id,'spin'),tilt:neff(i,nd.id,'tilt'),
+      pos:[neff(i,nd.id,'px'),neff(i,nd.id,'py'),neff(i,nd.id,'pz')],
+      rot:[neff(i,nd.id,'rx'),neff(i,nd.id,'ry'),neff(i,nd.id,'rz')],
+      scl:[neff(i,nd.id,'sx'),neff(i,nd.id,'sy'),neff(i,nd.id,'sz')],
+      deformers:[]};
+  }else if(nd.type==='deformer'){
+    const base=_dataIns[0];
+    const d={kind:Math.round(eff(idp+'kind')*4),amt:neff(i,nd.id,'amt'),
+      axis:Math.round(eff(idp+'axis')*2),freq:neff(i,nd.id,'freq'),
+      speed:neff(i,nd.id,'speed')};
+    _dataOf[i][nd.id]=base&&base.kind==='mesh'
+      ? Object.assign({},base,{deformers:(base.deformers||[]).concat([d])})
+      : {kind:'mesh',geo:0,scale:1,spin:0,tilt:0,pos:[0,0,0],rot:[0,0,0],
+         scl:[1,1,1],deformers:[d]};
   }else if(nd.type==='material3d'){
     const cnt=matShaderCount();
     _dataOf[i][nd.id]={kind:'mat',shader:Math.min(cnt-1,Math.round(eff(idp+'shader')*Math.max(0,cnt-1))),
@@ -12368,7 +12625,31 @@ function evalNodeData(i,nd,t){
       texKind:Math.round(eff(idp+'tex')*7),
       maskMode:Math.round(eff(idp+'mask')*3),
       rough:eff(idp+'rough'),iri:neff(i,nd.id,'iri'),sss:neff(i,nd.id,'sss'),
-      texScale:neff(i,nd.id,'texScale'),texAmt:eff(idp+'texAmt')};
+      texScale:neff(i,nd.id,'texScale'),texAmt:eff(idp+'texAmt'),
+      metal:eff(idp+'metal'),emis:neff(i,nd.id,'emis'),
+      glass:eff(idp+'glass')>=0.5,ior:neff(i,nd.id,'ior'),
+      mapScale:neff(i,nd.id,'mapScale'),mapOff:[neff(i,nd.id,'mapOffX'),neff(i,nd.id,'mapOffY')],
+      mapRot:neff(i,nd.id,'mapRot'),node:nd};
+  }else if(nd.type==='light3d'){
+    const prev=_dataIns[0];
+    const L={kind:Math.round(eff(idp+'kind')*2),
+      pos:[neff(i,nd.id,'px'),neff(i,nd.id,'py'),neff(i,nd.id,'pz')],
+      col:hsvRgb(eff(idp+'hue'),neff(i,nd.id,'sat'),1),
+      inten:neff(i,nd.id,'inten'),shadow:eff(idp+'shadow')>=0.5,
+      angle:neff(i,nd.id,'angle')};
+    _dataOf[i][nd.id]={kind:'light',
+      lights:((prev&&prev.kind==='light')?prev.lights:[]).concat([L])};
+  }else if(nd.type==='env3d'){
+    _dataOf[i][nd.id]={kind:'env',
+      sky:hsvRgb(eff(idp+'skyHue'),neff(i,nd.id,'skySat'),neff(i,nd.id,'skyVal')),
+      gnd:hsvRgb(eff(idp+'gndHue'),0.5,neff(i,nd.id,'gndVal')),
+      inten:neff(i,nd.id,'inten'),
+      fog:hsvRgb(eff(idp+'fogHue'),0.45,0.32),fogAmt:neff(i,nd.id,'fogAmt'),
+      exposure:neff(i,nd.id,'exposure'),tone:Math.round(eff(idp+'tone')*2)};
+  }else if(nd.type==='camera3d'){
+    _dataOf[i][nd.id]={kind:'camera',dist:neff(i,nd.id,'dist'),
+      az:neff(i,nd.id,'az'),el:neff(i,nd.id,'el'),fov:neff(i,nd.id,'fov'),
+      auto:neff(i,nd.id,'auto')};
   }else if(nd.type==='sdfprim'||nd.type==='sdfwarp'||
            nd.type==='sdfcombine'||nd.type==='mesh2sdf'){
     _dataOf[i][nd.id]={kind:'sdf',node:nd};
@@ -12505,8 +12786,8 @@ function sdfBuildFrag(i,rootNd,mat,fieldNd,camNd){
       const shape=sdfDisc(i,nd,'shape',SDF_SHAPES.length);
       sig.push('p'+nd.id+':'+shape);
       body='float sdf'+nd.id+'(vec3 p){vec3 p0=p;float d='+
-        sdfShapeGLSL(shape,'p',uni(nd,'size'),uni(nd,'param'))+';'+
-        dispGLSL()+'return d;}';
+        sdfShapeGLSL(shape,'p',uni(nd,'size'),uni(nd,'param'))+
+        '-'+uni(nd,'round')+';'+dispGLSL()+'return d;}';
     }else if(nd.type==='mesh2sdf'){
       const meshNd=sdfWired(i,nd,0);
       const geo=meshNd?Math.min(12,Math.round(eff('L'+i+'.N'+meshNd.id+'.mesh')*12)):0;
@@ -12659,8 +12940,10 @@ vec3 camPos(float s){float L=segL();float k=floor(s/L);float f=s-k*L;
 }`;
   }
   const camGLSL=camMode===0
-    ?'float ang=u_time*'+speed+'*0.35;ro=vec3(sin(ang)*'+dist+','+height+
-     ',cos(ang)*'+dist+');fw=normalize(-ro);'
+    ?'float ang=u_camOn>0.5?u_camAz:u_time*'+speed+'*0.35;'+
+     'float cdist=u_camOn>0.5?u_camDist:'+dist+';'+
+     'float cheight=u_camOn>0.5?u_camEl:'+height+';'+
+     'ro=vec3(sin(ang)*cdist,cheight,cos(ang)*cdist);fw=normalize(-ro);'
     :turnMode===3
     ?'float s=mod(u_time*'+speed+'*2.2+segL()*0.5,segL()*2.0);ro=camPos(s);'+
      'fw=normalize(camPos(s+2.4)-ro);'
@@ -12683,6 +12966,12 @@ out vec4 O;in vec2 v_uv;
 uniform float u_time;uniform vec2 u_res;uniform sampler2D u_back;
 uniform vec3 u_colA;uniform vec3 u_colB;
 uniform float u_rough,u_iri,u_sss,u_spec,u_texScale,u_texAmt,u_glow;
+uniform float u_metal,u_emis,u_glass,u_ior,u_mapScale,u_mapRot;
+uniform vec2 u_mapOff;uniform vec3 u_clown;
+uniform sampler2D u_slotCol,u_slotRough,u_slotGlow;
+uniform vec4 u_slotOn;
+uniform float u_camOn,u_camDist,u_camAz,u_camEl,u_camFov;
+${RIG_GLSL}
 ${uniforms.map(u=>'uniform float '+u.name+';').join('\n')}
 float gEdge=0.0;
 ${SDF_LIB}
@@ -12709,8 +12998,8 @@ void main(){
  ${camGLSL}
  vec3 rt=normalize(cross(vec3(0.0,1.0,0.0),fw)),up=cross(fw,rt);
  ${bankGLSL}
- vec3 rd=normalize(uv.x*rt+uv.y*up+${focal}*fw);
- vec3 bg=mix(vec3(0.015,0.015,0.04),u_colB*0.18,clamp(0.5+0.5*rd.y,0.0,1.0));
+ vec3 rd=normalize(uv.x*rt+uv.y*up+(u_camOn>0.5?u_camFov:${focal})*fw);
+ vec3 bg=envGrad(rd)*0.2+u_colB*0.03;
  vec3 back=texture(u_back,v_uv).rgb;
  bg=mix(bg,back,step(0.001,dot(back,vec3(1.0))));
  float t=0.05,glowAcc=0.0;vec2 hit=vec2(-1.0);
@@ -12731,7 +13020,13 @@ void main(){
   ${texKind>0?`if(${maskMode}==0)base=mix(base,u_colB,tex*${texAmtU});
   if(${maskMode}==1)rough=mix(rough,1.0,tex*${texAmtU});
   if(${maskMode}==2)emis=u_colB*pow(tex,2.0)*${texAmtU}*2.4;`:''}
-  vec3 ld=${camMode===0?'normalize(vec3(0.45,0.75,0.6))'
+  vec2 muv=p.xy*u_mapScale;{float ma=u_mapRot*0.0174533;
+   muv=mat2(cos(ma),-sin(ma),sin(ma),cos(ma))*muv+0.5+u_mapOff;}
+  if(u_slotOn.x>0.5)base=texture(u_slotCol,muv).rgb;
+  if(u_slotOn.y>0.5)rough=clamp(texture(u_slotRough,muv).r,0.03,1.0);
+  if(u_slotOn.z>0.5)emis+=base*texture(u_slotGlow,muv).rgb*u_emis*2.0;
+  emis+=base*u_emis*0.35;
+  vec3 ld=${camMode===0?'normalize(u_lightPos[0])'
     :'normalize(ro+vec3(0.0,0.8,0.0)-p)'};
   float wrap=${matMode}==5?u_sss*0.65:0.0;
   float dif=clamp((dot(n,ld)+wrap)/(1.0+wrap),0.0,1.0);
@@ -12745,8 +13040,7 @@ void main(){
   float ggx=alpha*alpha/(3.14159*pow(ndh*ndh*(alpha*alpha-1.0)+1.0,2.0));
   float spe=ggx*u_spec*0.25*(0.04+0.96*fres);
   vec3 R=reflect(rd,n);
-  vec3 env=(mix(vec3(0.02,0.02,0.05),u_colB*0.85,smoothstep(-0.4,0.9,R.y))
-   +pow(max(R.y,0.0),8.0)*0.55)*(1.0-rough*0.75);
+  vec3 env=(envGrad(R)+u_colB*0.12)*(1.0-rough*0.75);
   vec3 iri=0.5+0.5*cos(6.2831*(fres*2.4*u_iri+tex*0.35+vec3(0.0,0.33,0.67)));
   float backl=pow(clamp(dot(rd,-ld),0.0,1.0),3.0);
   if(${matMode}==3){
@@ -12773,16 +13067,43 @@ void main(){
   }else{
    col=base*(0.14+0.95*dif*sh)*ao+spe*sh+env*fres*0.6;
   }
+  /* extra rig lights (unshadowed; key light above carries the
+     penumbra soft shadow) + metallic tint */
+  for(int k=1;k<4;k++){ if(k>=u_nLights)break;
+   vec3 Ld=u_lightPos[k]-p; float dl=length(Ld);
+   vec3 L=u_lightKind[k]<0.5?normalize(u_lightPos[k]):Ld/max(dl,0.001);
+   float att=u_lightKind[k]<0.5?1.0:1.0/(1.0+0.09*dl*dl);
+   if(u_lightKind[k]>1.5)
+     att*=smoothstep(u_lightCos[k],u_lightCos[k]+0.12,
+       dot(-L,normalize(u_lightPos[k])));
+   float d2=max(dot(n,L),0.0);
+   vec3 h2=normalize(L-rd);
+   float s2=pow(max(dot(n,h2),0.0),mix(24.0,160.0,1.0-rough))*u_spec;
+   col+=(base*d2*(1.0-u_metal*0.85)+vec3(s2)*mix(vec3(1.0),base,u_metal))
+        *u_lightCol[k]*att*ao;
+  }
+  col+=envGrad(n)*base*0.35*(1.0-u_metal*0.7)*ao;
+  if(u_glass>0.5){
+   vec2 suv=v_uv-n.xy*(u_ior-1.0)*0.14;
+   vec3 refr=texture(u_back,suv).rgb;
+   refr=mix(bg,refr,step(0.001,dot(refr,vec3(1.0))));
+   float gf=0.04+0.96*fres;
+   col=mix(refr*base*1.15+env*0.35,env*1.7+vec3(0.25)*fres,gf)+emis;
+  }
   col+=emis+u_colB*gEdge*0.8;
-  col=mix(col,bg,1.0-exp(-0.028*hit.x*hit.x));
+  col=applyFog(col,hit.x);
+  col=viewModeCol(col,n,hit.x,u_clown);
+  if(u_viewMode>0.5&&u_viewMode<2.5)
+    col=vec3(0.72)*max(dot(n,ld),0.15)*sh;
  }
- O=vec4(clamp(col,0.0,1.0),1.0);
+ O=vec4(tonemap(col),1.0);
 }`;
   return {frag,uniforms,sig:sig.join('|')};
 }
 const SDFPROG={};
 function renderSdfRender(i,nd,t,ins,T){
   const sdfData=_dataIns[0],mat=_dataIns[1],fieldData=_dataIns[2];
+  const rig=rigFromIns(4,5), cam=_dataIns[6];
   if(!sdfData||sdfData.kind!=='sdf'){clearTex(T);return;}
   const built=sdfBuildFrag(i,sdfData.node,mat,fieldData?fieldData.node:null,nd);
   if(!built){clearTex(T);return;}
@@ -12798,7 +13119,7 @@ function renderSdfRender(i,nd,t,ins,T){
   gl.useProgram(P);
   gl.uniform1f(U(P,'u_time'),t);
   gl.uniform2f(U(P,'u_res'),T.w,T.h);
-  if(ins[3])setTex(P,'u_back',0,ins[3]);
+  setTex(P,'u_back',0,ins[3]||getIchTex(0));
   const hueA=mat?mat.hue:0.58,sat=mat?Math.min(1,mat.sat):0.8,
         bright=mat?mat.bright:1;
   const colA=hsvRgb(hueA,sat,bright),colB=hsvRgb((hueA+0.38)%1,sat,bright);
@@ -12811,6 +13132,27 @@ function renderSdfRender(i,nd,t,ins,T){
   gl.uniform1f(U(P,'u_texScale'),mat?mat.texScale:1.6);
   gl.uniform1f(U(P,'u_texAmt'),mat?mat.texAmt:0.5);
   gl.uniform1f(U(P,'u_glow'),neff(i,nd.id,'glow'));
+  setRigUniforms(P,rig,[0,0,0]);
+  gl.uniform1f(U(P,'u_metal'),mat?mat.metal||0:0);
+  gl.uniform1f(U(P,'u_emis'),mat?mat.emis||0:0);
+  gl.uniform1f(U(P,'u_glass'),mat&&mat.glass?1:0);
+  gl.uniform1f(U(P,'u_ior'),mat?mat.ior||1.5:1.5);
+  gl.uniform1f(U(P,'u_mapScale'),mat?mat.mapScale||1:1);
+  gl.uniform1f(U(P,'u_mapRot'),mat?mat.mapRot||0:0);
+  gl.uniform2f(U(P,'u_mapOff'),mat?(mat.mapOff||[0,0])[0]:0,mat?(mat.mapOff||[0,0])[1]:0);
+  const clown=hsvRgb(0.36,0.75,0.9);
+  gl.uniform3f(U(P,'u_clown'),clown[0],clown[1],clown[2]);
+  const slots=[slotTex(i,mat,0),slotTex(i,mat,1),slotTex(i,mat,2)];
+  const snames=['u_slotCol','u_slotRough','u_slotGlow'];
+  for(let k=0;k<3;k++) setTex(P,snames[k],1+k,slots[k]||ins[3]||getIchTex(0));
+  gl.uniform4f(U(P,'u_slotOn'),slots[0]?1:0,slots[1]?1:0,slots[2]?1:0,0);
+  if(cam&&cam.kind==='camera'){
+    gl.uniform1f(U(P,'u_camOn'),1);
+    gl.uniform1f(U(P,'u_camDist'),cam.dist);
+    gl.uniform1f(U(P,'u_camAz'),(cam.az+t*cam.auto*18)*Math.PI/180);
+    gl.uniform1f(U(P,'u_camEl'),cam.el);
+    gl.uniform1f(U(P,'u_camFov'),1/Math.tan(cam.fov*Math.PI/360));
+  }else gl.uniform1f(U(P,'u_camOn'),0);
   for(const u of entry.uniforms)
     gl.uniform1f(U(P,u.name),neff(i,u.nid,u.k));
   quadDraw();
@@ -12823,9 +13165,39 @@ function hsvRgb(h,s,v){
 const MAT_VS=`#version 300 es
 layout(location=0) in vec3 a_pos;
 layout(location=1) in vec3 a_nor;
-uniform mat4 u_mvp; uniform mat3 u_nm;
-out vec3 v_n; out vec3 v_p;
-void main(){ v_n=u_nm*a_nor; v_p=a_pos; gl_Position=u_mvp*vec4(a_pos,1.0); }`;
+uniform mat4 u_mvp; uniform mat4 u_model; uniform mat3 u_nm;
+uniform float u_time;
+uniform vec4 u_def[4]; /* kind, amt, axis, freq */
+uniform float u_defSpeed[4];
+uniform int u_nDef;
+out vec3 v_n; out vec3 v_p; out vec3 v_wp;
+vec3 deform(vec3 p,vec4 d,float spd){
+ float kind=d.x,amt=d.y,axis=d.z,freq=d.w;
+ float ax=axis<0.5?p.x:axis<1.5?p.y:p.z;
+ if(kind<0.5){ float a=amt*ax*0.9; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.xy=mat2(c,-sn,sn,c)*p.xy;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.yz=mat2(c,-sn,sn,c)*p.yz;
+ }else if(kind<1.5){ float a=amt*ax*2.4; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.yz=mat2(c,-sn,sn,c)*p.yz;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.xy=mat2(c,-sn,sn,c)*p.xy;
+ }else if(kind<2.5){ float f=1.0+amt*ax;
+   if(axis<0.5)p.yz*=f; else if(axis<1.5)p.xz*=f; else p.xy*=f;
+ }else if(kind<3.5){
+   float n=sin(p.x*freq*3.1+u_time*spd*2.0)*sin(p.y*freq*2.7-u_time*spd*1.7)
+          *sin(p.z*freq*3.7+u_time*spd);
+   p+=normalize(p+vec3(0.001))*n*amt*0.35;
+ }else{ p*=1.0+amt*0.45; }
+ return p;
+}
+void main(){
+ vec3 p=a_pos;
+ for(int k=0;k<4;k++){ if(k>=u_nDef)break; p=deform(p,u_def[k],u_defSpeed[k]); }
+ v_p=p; v_n=u_nm*a_nor;
+ vec4 wp=u_model*vec4(p,1.0); v_wp=wp.xyz;
+ gl_Position=u_mvp*vec4(p,1.0);
+}`;
 const MAT_VS_IMP=`#version 300 es
 layout(location=0) in vec3 a_pos;
 layout(location=1) in vec3 a_nor;
@@ -12834,17 +13206,33 @@ out vec2 v_uv;
 void main(){ v_uv=a_pos.xy*0.5+0.5; gl_Position=u_mvp*vec4(a_pos,1.0); }`;
 const MAT_FS_STD=`#version 300 es
 precision highp float;
-out vec4 O; in vec3 v_n; in vec3 v_p;
-uniform vec3 u_col; uniform float u_spec;
+out vec4 O; in vec3 v_n; in vec3 v_p; in vec3 v_wp;
+uniform vec3 u_col; uniform float u_spec; uniform vec3 u_clown;
+${RIG_GLSL}
 void main(){
   vec3 N=normalize(v_n);
-  vec3 L=normalize(vec3(0.45,0.75,0.6));
-  vec3 V=vec3(0.0,0.0,1.0);
-  float dif=max(dot(N,L),0.0)*0.72+0.28;
-  vec3 H=normalize(L+V);
-  float sp=pow(max(dot(N,H),0.0),48.0)*u_spec;
-  float rim=pow(1.0-abs(N.z),3.0)*0.22;
-  O=vec4(u_col*dif+vec3(sp)+u_col*rim,1.0);
+  vec3 V=normalize(u_eye-v_wp);
+  vec3 col=u_col*envGrad(N)*0.55;
+  for(int k=0;k<4;k++){ if(k>=u_nLights)break;
+    vec3 Ld=u_lightPos[k]-v_wp; float dl=length(Ld);
+    vec3 L=u_lightKind[k]<0.5?normalize(u_lightPos[k]):Ld/max(dl,0.001);
+    float att=u_lightKind[k]<0.5?1.0:1.0/(1.0+0.09*dl*dl);
+    if(u_lightKind[k]>1.5){
+      float cone=smoothstep(u_lightCos[k],u_lightCos[k]+0.12,
+        dot(-L,normalize(u_lightPos[k])));
+      att*=cone;
+    }
+    float dif=max(dot(N,L),0.0);
+    vec3 H=normalize(L+V);
+    float sp=pow(max(dot(N,H),0.0),48.0)*u_spec;
+    col+=(u_col*dif+vec3(sp))*u_lightCol[k]*att;
+  }
+  float rim=pow(1.0-abs(dot(N,V)),3.0)*0.22;
+  col+=u_col*rim*envGrad(reflect(-V,N));
+  col=applyFog(col,length(u_eye-v_wp));
+  col=viewModeCol(col,N,length(u_eye-v_wp),u_clown);
+  if(u_viewMode>0.5&&u_viewMode<2.5)col=vec3(0.72)*max(dot(N,normalize(u_lightPos[0])),0.15);
+  O=vec4(tonemap(col),1.0);
 }`;
 const MAT_FS_FRE=`#version 300 es
 precision highp float;
@@ -12873,9 +13261,16 @@ void main(){
 }`;
 const MAT_FS_PBR=`#version 300 es
 precision highp float;
-out vec4 O; in vec3 v_n; in vec3 v_p;
+out vec4 O; in vec3 v_n; in vec3 v_p; in vec3 v_wp;
 uniform vec3 u_col; uniform float u_time,u_mode,u_rough,u_iri,u_sss,u_spec;
 uniform float u_texKind,u_mask,u_texScale,u_texAmt;
+uniform float u_metal,u_emis,u_glass,u_ior;
+uniform vec3 u_clown;
+uniform sampler2D u_slotCol,u_slotRough,u_slotGlow,u_slotDisp,u_backTex,u_shadowTex;
+uniform vec4 u_slotOn; /* color, rough, glow, disp wired */
+uniform float u_mapScale,u_mapRot; uniform vec2 u_mapOff;
+uniform mat4 u_lightVP; uniform float u_shadowOn;
+${RIG_GLSL}
 float hash13(vec3 p){p=fract(p*0.3183099+vec3(0.1,0.17,0.13));p*=17.0;
  return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vnoise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
@@ -12900,9 +13295,27 @@ float texFieldOf(int kind,vec3 p){
  if(kind==6)return pow(1.0-abs(sin(fbm3(p*1.7)*9.0+u_time*0.6)),3.0);
  if(kind==7)return fract(fbm3(p)*7.0);
  return 0.5;}
+vec2 mapUV(vec3 p){
+ vec2 q=p.xy*u_mapScale; float a=u_mapRot*0.0174533;
+ float c=cos(a),sn=sin(a);
+ return mat2(c,-sn,sn,c)*q+0.5+u_mapOff;}
+float shadowPCF(vec3 wp,vec3 N,vec3 L){
+ if(u_shadowOn<0.5)return 1.0;
+ vec4 lp=u_lightVP*vec4(wp+N*0.02,1.0);
+ vec3 pr=lp.xyz/lp.w*0.5+0.5;
+ if(pr.x<0.0||pr.x>1.0||pr.y<0.0||pr.y>1.0||pr.z>1.0)return 1.0;
+ float bias=0.0016+0.004*(1.0-max(dot(N,L),0.0));
+ float sh=0.0;
+ for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
+  float d=texture(u_shadowTex,pr.xy+vec2(float(x),float(y))/1024.0).r;
+  sh+=pr.z-bias<=d?1.0:0.0;
+ }
+ return sh/9.0;
+}
 void main(){
- vec3 N=normalize(v_n);vec3 V=vec3(0.0,0.0,1.0);
- vec3 L=normalize(vec3(0.45,0.75,0.6));
+ vec3 N=normalize(v_n);
+ vec3 V=normalize(u_eye-v_wp);
+ float dist=length(u_eye-v_wp);
  vec3 base=u_col;
  float tex=texFieldOf(int(u_texKind+0.5),v_p*u_texScale);
  float rough=u_rough;vec3 emis=vec3(0.0);
@@ -12911,30 +13324,83 @@ void main(){
   else if(u_mask<1.5)rough=mix(rough,1.0,tex*u_texAmt);
   else if(u_mask<2.5)emis=base*pow(tex,2.0)*u_texAmt*2.4;
  }
- float wrap=u_mode>2.5&&u_mode<3.5?u_sss*0.65:0.0;
- float dif=clamp((dot(N,L)+wrap)/(1.0+wrap),0.0,1.0);
- vec3 H=normalize(L+V);
- float ndv=clamp(N.z,0.0,1.0);
+ vec2 muv=mapUV(v_p);
+ /* parallax occlusion: simple beveled geo + heightfield detail.
+    Height from disp slot, else procedural texture when mask=Displacement. */
+ if(u_slotOn.w>0.5||(u_texKind>0.5&&u_mask>2.5)){
+   vec2 vdir=V.xy/max(abs(V.z),0.25);
+   float layers=10.0, layerH=1.0/layers, curH=0.0;
+   vec2 duv=vdir*0.045/layers; vec2 cuv=muv;
+   float hAt=1.0-(u_slotOn.w>0.5?texture(u_slotDisp,cuv).r
+     :texFieldOf(int(u_texKind+0.5),v_p*u_texScale));
+   for(int k=0;k<10;k++){
+     if(curH>=hAt)break;
+     cuv-=duv; curH+=layerH;
+     hAt=1.0-(u_slotOn.w>0.5?texture(u_slotDisp,cuv).r
+       :texFieldOf(int(u_texKind+0.5),v_p*u_texScale+vec3(cuv-muv,0.0)));
+   }
+   muv=cuv;
+ }
+ if(u_slotOn.x>0.5)base=texture(u_slotCol,muv).rgb;
+ if(u_slotOn.y>0.5)rough=clamp(texture(u_slotRough,muv).r,0.03,1.0);
+ if(u_slotOn.z>0.5)emis+=base*texture(u_slotGlow,muv).rgb*u_emis*2.0;
+ emis+=base*u_emis*0.35;
+ float ndv=clamp(dot(N,V),0.0,1.0);
  float fres=pow(1.0-ndv,5.0);
+ vec3 F0=mix(vec3(0.04),base,u_metal);
+ vec3 F=F0+(1.0-F0)*fres;
  float alpha=max(rough*rough,0.02);
- float ndh=clamp(dot(N,H),0.0,1.0);
- float ggx=alpha*alpha/(3.14159*pow(ndh*ndh*(alpha*alpha-1.0)+1.0,2.0));
- float spe=ggx*u_spec*0.25*(0.04+0.96*fres);
+ vec3 amb=envGrad(N)*(1.0-u_metal*0.85);
+ vec3 col=base*amb*0.5;
  vec3 R=reflect(-V,N);
- vec3 env=(mix(vec3(0.02,0.02,0.05),base*0.85,smoothstep(-0.4,0.9,R.y))
-  +pow(max(R.y,0.0),8.0)*0.55)*(1.0-rough*0.75);
+ vec3 envR=envGrad(R)*(1.0-rough*0.8);
+ col+=envR*F*(0.18+0.5*(1.0-rough));
+ float wrap=u_mode>2.5&&u_mode<3.5?u_sss*0.65:0.0;
+ for(int k=0;k<4;k++){ if(k>=u_nLights)break;
+  vec3 Ld=u_lightPos[k]-v_wp; float dl=length(Ld);
+  vec3 L=u_lightKind[k]<0.5?normalize(u_lightPos[k]):Ld/max(dl,0.001);
+  float att=u_lightKind[k]<0.5?1.0:1.0/(1.0+0.09*dl*dl);
+  if(u_lightKind[k]>1.5){
+    att*=smoothstep(u_lightCos[k],u_lightCos[k]+0.12,
+      dot(-L,normalize(u_lightPos[k])));
+  }
+  float sh=k==0?shadowPCF(v_wp,N,L):1.0;
+  float dif=clamp((dot(N,L)+wrap)/(1.0+wrap),0.0,1.0);
+  vec3 H=normalize(L+V);
+  float ndh=clamp(dot(N,H),0.0,1.0);
+  float ggx=alpha*alpha/(3.14159*pow(ndh*ndh*(alpha*alpha-1.0)+1.0,2.0));
+  float spe=ggx*u_spec*0.3;
+  col+=(base*dif*(1.0-u_metal*0.9)+F*spe)*u_lightCol[k]*att*sh;
+  if(wrap>0.0){
+    float back=pow(clamp(dot(V,-L),0.0,1.0),3.0);
+    col+=base*back*u_sss*0.55*u_lightCol[k]*att;
+  }
+ }
  vec3 iri=0.5+0.5*cos(6.2831*(fres*2.4*u_iri+tex*0.35+vec3(0.0,0.33,0.67)));
- float back=pow(clamp(dot(-V,-L),0.0,1.0),3.0);
- vec3 col;
- if(u_mode<1.5)col=base*(env*1.7+spe*2.0)+base*dif*0.08;
- else if(u_mode<2.5)col=base*(0.14+0.95*dif)+iri*(fres*1.5+0.22)*u_iri+spe;
- else if(u_mode<3.5)col=base*(0.22+0.9*dif)+base*back*u_sss*0.9+base*fres*0.45;
- else if(u_mode<4.5){float bands=floor(dif*4.0)/4.0;
-  col=base*(0.25+0.85*bands)+step(0.92,ndh)*0.7+step(ndv,0.28)*vec3(0.02);}
- else if(u_mode<5.5)col=base*mix(0.35,1.35,N.y*0.5+0.5)+env*fres*1.2+spe;
- else{float scan=0.75+0.25*sin(v_p.y*42.0-u_time*3.0);
-  col=base*(0.35+0.65*fres)*scan*1.5;}
- O=vec4(clamp(col+emis,0.0,1.0),1.0);
+ if(u_mode<1.5&&u_glass<0.5)col+=base*envR*0.35;
+ else if(u_mode>1.5&&u_mode<2.5)col+=iri*(fres*1.5+0.22)*u_iri;
+ else if(u_mode>3.5&&u_mode<4.5){
+   float bands=floor(clamp(dot(N,normalize(u_lightPos[0])),0.0,1.0)*4.0)/4.0;
+   col=mix(col,base*(0.25+0.85*bands)+envR*fres,0.75);
+ }
+ else if(u_mode>4.5&&u_mode<5.5)col=mix(col,base*mix(0.35,1.35,N.y*0.5+0.5)+envR*fres*1.2,0.7);
+ else if(u_mode>5.5){float scan=0.75+0.25*sin(v_p.y*42.0-u_time*3.0);
+  col=base*(0.35+0.65*fres)*scan*1.6+envR*fres;}
+ if(u_glass>0.5){
+  /* honest glass: fresnel reflection of env + backdrop sampled with
+     refraction offset (screen-space, no transmission pass) */
+  vec2 suv=gl_FragCoord.xy/vec2(textureSize(u_backTex,0));
+  vec3 refr=texture(u_backTex,suv-N.xy*(u_ior-1.0)*0.14).rgb;
+  float gf=0.04+0.96*fres;
+  col=mix(refr*base*1.15+envR*0.35,envR*1.6+vec3(0.25)*fres,gf);
+ }
+ col+=emis;
+ col=applyFog(col,dist);
+ col=viewModeCol(col,N,dist,u_clown);
+ if(u_viewMode>0.5&&u_viewMode<2.5)
+   col=vec3(0.72)*max(dot(N,normalize(u_lightPos[0])),0.15)
+      *shadowPCF(v_wp,N,normalize(u_lightPos[0]));
+ O=vec4(tonemap(col),1.0);
 }`;
 let MATPROG=null; const MATIMP={};
 function ensureMatProgs(){
@@ -12952,8 +13418,62 @@ function matImpProg(k){
   MATIMP[k]={code:im.code,prog:pr};
   return pr;
 }
+/* shadow map: one key light, 1024 depth texture, PCF in shader */
+let SHADOW_T=null, SHADOW_PROG=null;
+const SHADOW_VS=`#version 300 es
+layout(location=0) in vec3 a_pos;
+uniform mat4 u_mvp; uniform float u_time;
+uniform vec4 u_def[4]; uniform float u_defSpeed[4]; uniform int u_nDef;
+vec3 deform(vec3 p,vec4 d,float spd){
+ float kind=d.x,amt=d.y,axis=d.z,freq=d.w;
+ float ax=axis<0.5?p.x:axis<1.5?p.y:p.z;
+ if(kind<0.5){ float a=amt*ax*0.9; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.xy=mat2(c,-sn,sn,c)*p.xy;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.yz=mat2(c,-sn,sn,c)*p.yz;
+ }else if(kind<1.5){ float a=amt*ax*2.4; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.yz=mat2(c,-sn,sn,c)*p.yz;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.xy=mat2(c,-sn,sn,c)*p.xy;
+ }else if(kind<2.5){ float f=1.0+amt*ax;
+   if(axis<0.5)p.yz*=f; else if(axis<1.5)p.xz*=f; else p.xy*=f;
+ }else if(kind<3.5){
+   float n=sin(p.x*freq*3.1+u_time*spd*2.0)*sin(p.y*freq*2.7-u_time*spd*1.7)
+          *sin(p.z*freq*3.7+u_time*spd);
+   p+=normalize(p+vec3(0.001))*n*amt*0.35;
+ }else{ p*=1.0+amt*0.45; }
+ return p;
+}
+void main(){ vec3 p=a_pos;
+ for(int k=0;k<4;k++){ if(k>=u_nDef)break; p=deform(p,u_def[k],u_defSpeed[k]); }
+ gl_Position=u_mvp*vec4(p,1.0); }`;
+const SHADOW_FS=`#version 300 es
+precision highp float; out vec4 O;
+void main(){ O=vec4(gl_FragCoord.z,0.0,0.0,1.0); }`;
+function m4ortho(l,r,b,tp,n,f){
+  return new Float32Array([2/(r-l),0,0,0, 0,2/(tp-b),0,0,
+    0,0,-2/(f-n),0, -(r+l)/(r-l),-(tp+b)/(tp-b),-(f+n)/(f-n),1]);
+}
+function setDeformUniforms(P,mesh,t){
+  const defs=(mesh.deformers||[]).slice(0,4);
+  gl.uniform1i(U(P,'u_nDef'),defs.length);
+  gl.uniform1f(U(P,'u_time'),t);
+  for(let k=0;k<4;k++){
+    const d=defs[k]||{kind:0,amt:0,axis:1,freq:1,speed:0};
+    gl.uniform4f(U(P,'u_def['+k+']'),d.kind,d.amt,d.axis,d.freq);
+    gl.uniform1f(U(P,'u_defSpeed['+k+']'),d.speed);
+  }
+}
+function slotTex(i,mat,port){
+  if(!mat||!mat.node) return null;
+  const g=S.graphs[i];
+  const w=g.wires.find(w=>w.t.n===mat.node.id&&w.t.p===port);
+  return w?_texOf[i][w.f.n]:null;
+}
 function renderScene3D(i,nd,t,ins,T){
   const mesh=_dataIns[0], mat=_dataIns[1];
+  const rig=rigFromIns(3,4);
+  const cam=_dataIns[5];
   gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb);
   gl.viewport(0,0,T.w,T.h);
   if(ins[2]){
@@ -12962,8 +13482,8 @@ function renderScene3D(i,nd,t,ins,T){
     if(P){ gl.useProgram(P); setTex(P,'u_tex',0,ins[2]); quadDraw(); }
     gl.clear(gl.DEPTH_BUFFER_BIT);
   }else{
-    const bgl=neff(i,nd.id,'bg');
-    gl.clearColor(bgl*0.45,bgl*0.6,bgl,1);
+    const e=rig.env, bgl=neff(i,nd.id,'bg');
+    gl.clearColor(e.sky[0]*bgl*2.2,e.sky[1]*bgl*2.2,e.sky[2]*bgl*2.2,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   }
   if(!mesh||mesh.kind!=='mesh'||!mat||mat.kind!=='mat'){ gl.bindFramebuffer(gl.FRAMEBUFFER,null); return; }
@@ -12972,20 +13492,60 @@ function renderScene3D(i,nd,t,ins,T){
   const geo=CLGEO[mesh.geo];
   if(!geo){ gl.bindFramebuffer(gl.FRAMEBUFFER,null); return; }
   const MP=ensureMatProgs();
-  const dist=neff(i,nd.id,'dist'), az=neff(i,nd.id,'az')*Math.PI/180, el=neff(i,nd.id,'el');
+  let dist,az,el,fov=0.95;
+  if(cam&&cam.kind==='camera'){
+    dist=cam.dist; az=(cam.az+t*cam.auto*18)*Math.PI/180; el=cam.el;
+    fov=cam.fov*Math.PI/180;
+  }else{
+    dist=neff(i,nd.id,'dist'); az=neff(i,nd.id,'az')*Math.PI/180; el=neff(i,nd.id,'el');
+  }
   const eye=[Math.sin(az)*dist,el,Math.cos(az)*dist];
-  const proj=m4persp(0.95,T.w/T.h,0.1,60), view=m4look(eye,[0,0,0],[0,1,0]);
-  const sa=t*mesh.spin*Math.PI*0.5, cs=Math.cos(sa), sn=Math.sin(sa);
-  const tx=mesh.tilt*Math.PI/180, cx=Math.cos(tx), sx=Math.sin(tx), sc=mesh.scale;
-  const rotY=new Float32Array([cs,0,-sn,0, 0,1,0,0, sn,0,cs,0, 0,0,0,1]);
-  const rotX=new Float32Array([1,0,0,0, 0,cx,sx,0, 0,-sx,cx,0, 0,0,0,1]);
-  const sclM=new Float32Array([sc,0,0,0, 0,sc,0,0, 0,0,sc,0, 0,0,0,1]);
-  const model=m4mul(m4mul(rotY,rotX),sclM);
+  const proj=m4persp(fov,T.w/T.h,0.1,80), view=m4look(eye,[0,0,0],[0,1,0]);
+  const sa=t*mesh.spin*Math.PI*0.5+mesh.rot[1]*Math.PI/180;
+  const rotY=new Float32Array([Math.cos(sa),0,-Math.sin(sa),0, 0,1,0,0, Math.sin(sa),0,Math.cos(sa),0, 0,0,0,1]);
+  const tx=(mesh.tilt+mesh.rot[0])*Math.PI/180;
+  const rotX=new Float32Array([1,0,0,0, 0,Math.cos(tx),Math.sin(tx),0, 0,-Math.sin(tx),Math.cos(tx),0, 0,0,0,1]);
+  const tz=mesh.rot[2]*Math.PI/180;
+  const rotZ=new Float32Array([Math.cos(tz),Math.sin(tz),0,0, -Math.sin(tz),Math.cos(tz),0,0, 0,0,1,0, 0,0,0,1]);
+  const sc=mesh.scale;
+  const sclM=new Float32Array([sc*mesh.scl[0],0,0,0, 0,sc*mesh.scl[1],0,0, 0,0,sc*mesh.scl[2],0, 0,0,0,1]);
+  const trM=new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, mesh.pos[0],mesh.pos[1],mesh.pos[2],1]);
+  const model=m4mul(trM,m4mul(m4mul(rotY,m4mul(rotX,rotZ)),sclM));
   const mvp=m4mul(m4mul(proj,view),model);
   const nm=new Float32Array([model[0],model[1],model[2],model[4],model[5],model[6],model[8],model[9],model[10]]);
   const col=hsvRgb(mat.hue,Math.min(1,mat.sat),mat.bright);
+  /* key-light shadow map (first light, when its Shadow toggle is on) */
+  const key=rig.lights[0];
+  let lightVP=null;
+  if(key&&key.shadow&&neViewMode!==3&&neViewMode!==4){
+    if(!SHADOW_T) SHADOW_T=makeTarget(1024,1024,true);
+    if(!SHADOW_PROG) SHADOW_PROG=makeProgram(SHADOW_VS,SHADOW_FS);
+    if(SHADOW_T&&SHADOW_PROG){
+      const lp=key.kind===0
+        ?[key.pos[0]*3.2,key.pos[1]*3.2,key.pos[2]*3.2]:key.pos;
+      const lv=m4look(lp,[0,0,0],[0,1,0]);
+      const lproj=key.kind===0?m4ortho(-3.4,3.4,-3.4,3.4,0.5,26)
+        :m4persp(1.9,1,0.2,40);
+      lightVP=m4mul(lproj,lv);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,SHADOW_T.fb);
+      gl.viewport(0,0,1024,1024);
+      gl.clearColor(1,1,1,1);
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.useProgram(SHADOW_PROG);
+      gl.uniformMatrix4fv(U(SHADOW_PROG,'u_mvp'),false,m4mul(lightVP,model));
+      setDeformUniforms(SHADOW_PROG,mesh,t);
+      gl.bindBuffer(gl.ARRAY_BUFFER,geo.pos);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geo.idx);
+      gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
+      gl.drawElements(gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb);
+      gl.viewport(0,0,T.w,T.h);
+    }
+  }
   let prog=null, imported=-1;
-  if(mat.shading>0) prog=MP.pbr;
+  if(mat.shading>0||mat.glass) prog=MP.pbr;
   else if(mat.shader===0) prog=MP.std;
   else if(mat.shader===1) prog=MP.fre;
   else if(mat.shader===2) prog=MP.pla;
@@ -12994,10 +13554,14 @@ function renderScene3D(i,nd,t,ins,T){
   gl.useProgram(prog);
   gl.uniformMatrix4fv(U(prog,'u_mvp'),false,mvp);
   if(imported<0){
+    gl.uniformMatrix4fv(U(prog,'u_model'),false,model);
     gl.uniformMatrix3fv(U(prog,'u_nm'),false,nm);
-    if(mat.shading>0){
+    setDeformUniforms(prog,mesh,t);
+    setRigUniforms(prog,rig,eye);
+    const clown=hsvRgb((mesh.geo*0.137)%1,0.75,0.9);
+    gl.uniform3f(U(prog,'u_clown'),clown[0],clown[1],clown[2]);
+    if(prog===MP.pbr){
       gl.uniform3f(U(prog,'u_col'),col[0],col[1],col[2]);
-      gl.uniform1f(U(prog,'u_time'),t);
       gl.uniform1f(U(prog,'u_mode'),mat.shading);
       gl.uniform1f(U(prog,'u_rough'),mat.rough);
       gl.uniform1f(U(prog,'u_iri'),mat.iri);
@@ -13007,10 +13571,27 @@ function renderScene3D(i,nd,t,ins,T){
       gl.uniform1f(U(prog,'u_mask'),mat.maskMode);
       gl.uniform1f(U(prog,'u_texScale'),mat.texScale);
       gl.uniform1f(U(prog,'u_texAmt'),mat.texAmt);
+      gl.uniform1f(U(prog,'u_metal'),mat.metal||0);
+      gl.uniform1f(U(prog,'u_emis'),mat.emis||0);
+      gl.uniform1f(U(prog,'u_glass'),mat.glass?1:0);
+      gl.uniform1f(U(prog,'u_ior'),mat.ior||1.5);
+      gl.uniform1f(U(prog,'u_mapScale'),mat.mapScale||1);
+      gl.uniform1f(U(prog,'u_mapRot'),mat.mapRot||0);
+      gl.uniform2f(U(prog,'u_mapOff'),(mat.mapOff||[0,0])[0],(mat.mapOff||[0,0])[1]);
+      const slots=[slotTex(i,mat,0),slotTex(i,mat,1),slotTex(i,mat,2),slotTex(i,mat,3)];
+      const names=['u_slotCol','u_slotRough','u_slotGlow','u_slotDisp'];
+      for(let k=0;k<4;k++) setTex(prog,names[k],k,slots[k]||ins[2]||getIchTex(0));
+      gl.uniform4f(U(prog,'u_slotOn'),slots[0]?1:0,slots[1]?1:0,slots[2]?1:0,slots[3]?1:0);
+      setTex(prog,'u_backTex',4,ins[2]||getIchTex(0));
+      if(lightVP&&SHADOW_T){
+        setTex(prog,'u_shadowTex',5,SHADOW_T.tex);
+        gl.uniformMatrix4fv(U(prog,'u_lightVP'),false,lightVP);
+        gl.uniform1f(U(prog,'u_shadowOn'),1);
+      }else gl.uniform1f(U(prog,'u_shadowOn'),0);
     }
     else if(mat.shader===0){ gl.uniform3f(U(prog,'u_col'),col[0],col[1],col[2]); gl.uniform1f(U(prog,'u_spec'),mat.spec); }
     else if(mat.shader===1){ gl.uniform3f(U(prog,'u_col'),col[0],col[1],col[2]); }
-    else{ gl.uniform1f(U(prog,'u_time'),t); gl.uniform1f(U(prog,'u_hue'),mat.hue); gl.uniform1f(U(prog,'u_sat'),mat.sat); gl.uniform1f(U(prog,'u_val'),mat.bright); }
+    else{ gl.uniform1f(U(prog,'u_hue'),mat.hue); gl.uniform1f(U(prog,'u_sat'),mat.sat); gl.uniform1f(U(prog,'u_val'),mat.bright); }
   }else{
     gl.uniform1f(U(prog,'u_time'),t);
     gl.uniform2f(U(prog,'u_res'),T.w,T.h);
@@ -13065,7 +13646,7 @@ function renderScene3D(i,nd,t,ins,T){
   gl.enable(gl.DEPTH_TEST);
   gl.depthMask(true);
   gl.disable(gl.BLEND);
-  gl.drawElements(gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0);
+  gl.drawElements(neViewMode===1?gl.LINES:gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0);
   gl.disable(gl.DEPTH_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
@@ -13080,7 +13661,38 @@ let nePanning=null, neNodeDrag=null;
 const neView=Array.from({length:MAX_LAYERS},()=>({x:60,y:60,z:1}));
 let neAfTimer=null;
 
-function neNode(i,nid){ return S.graphs[i].nodes.find(n=>n.id===nid); }
+let neNav=[]; /* subnetwork nav stack: [{node}] single level */
+let neSelSet=new Set();
+function neGraph(){ return neNav.length?neNav[neNav.length-1].node.sub:S.graphs[neLayer]; }
+function neNode(i,nid){
+  const g=(neOpen&&i===neLayer)?neGraph():S.graphs[i];
+  return g.nodes.find(n=>n.id===nid);
+}
+function neCrumb(){
+  const c=document.querySelector('#nehead .ncrumb'); if(!c) return;
+  c.innerHTML=neNav.length
+    ? 'STUDIO &middot; <a href="#" id="neCrumbRoot">graph</a> &rarr; Subnetwork (double-click node to enter, Esc to leave)'
+    : 'STUDIO &middot; graph &rarr; Compositor &rarr; Master FX &middot; Tab: back to Live';
+  const a=$('neCrumbRoot');
+  if(a) a.addEventListener('click',(e)=>{ e.preventDefault(); neLeaveSub(); });
+}
+function neEnterSub(nd){
+  if(!nd.sub) nd.sub={seq:S.graphs[neLayer].seq,rev:0,
+    nodes:[{id:S.graphs[neLayer].seq++,type:'subin',x:60,y:170,p:{},locked:true},
+           {id:S.graphs[neLayer].seq++,type:'output',x:520,y:170,p:{},locked:true}],
+    wires:[]};
+  nd.sub.seq=Math.max(nd.sub.seq,S.graphs[neLayer].seq);
+  neNav.push({node:nd}); neSel=null; neSelSet.clear();
+  neCrumb(); drawNodes(); drawWires(); renderNodeProps(null);
+}
+function neLeaveSub(){
+  if(!neNav.length) return;
+  const nd=neNav.pop().node;
+  S.graphs[neLayer].seq=Math.max(S.graphs[neLayer].seq,nd.sub.seq);
+  neSel=null; neSelSet.clear();
+  neCrumb(); drawNodes(); drawWires(); renderNodeProps(null);
+  touchGraph(neLayer); saveState();
+}
 
 function buildNodeEd(){
   if($('nodeed')) return;
@@ -13089,6 +13701,16 @@ function buildNodeEd(){
    '<div id="nehead"><button id="neBack" class="nbtn" title="Back to Live mode (ESC / Tab)">&#8592; Live</button>'+
    '<span id="neTitle"></span><span class="ncrumb">STUDIO &middot; graph &rarr; Compositor &rarr; Master FX &middot; Tab: back to Live</span>'+
    '<span class="sp"></span>'+
+   '<select id="neViewMode" class="nbtn" title="Viewport mode (mesh + SDF)">'+
+   NE_VIEW_MODES.map((m,mi)=>'<option value="'+mi+'">'+m+'</option>').join('')+'</select>'+
+   '<select id="neTemplate" class="nbtn" title="Insert template graph">'+
+   '<option value="">Templates\u2026</option>'+
+   '<option value="surface">Surface Chain</option>'+
+   '<option value="glass">Glass Orb</option>'+
+   '<option value="noise">Noise Deformed</option>'+
+   '<option value="clay">Studio Clay</option>'+
+   '<option value="sdfchain">SDF Chain</option></select>'+
+   '<button id="neGroup" class="nbtn" title="Group selected into subnetwork (Ctrl+G)">Group</button>'+
    '<button id="neAdd" class="nbtn" title="Add node (double-click canvas)">+ Node</button>'+
    '<button id="neZout" class="nbtn" title="Zoom out">&minus;</button>'+
    '<button id="neZin" class="nbtn" title="Zoom in">+</button>'+
@@ -13096,13 +13718,19 @@ function buildNodeEd(){
    '<div id="nemain"><div id="necanvas"><svg id="newires"></svg><div id="neworld"></div>'+
    '<div id="nepal" style="display:none"></div></div>'+
    '<div id="neprops"></div></div>'+
-   '<div id="nebar">drag background: pan &middot; wheel: zoom &middot; double-click: add node &middot; drag port &rarr; port: connect &middot; click wire: select &middot; Del: delete &middot; Ctrl+D: duplicate &middot; ESC / Tab: Live mode</div>';
+   '<div id="nebar">drag: pan &middot; wheel: zoom &middot; double-click canvas: add node (search) &middot; Shift-click: multi-select &middot; Ctrl+G: group subnetwork &middot; double-click subnetwork: enter &middot; Del: delete &middot; Ctrl+D: duplicate &middot; ESC / Tab: Live</div>';
   document.body.appendChild(root);
   $('neBack').addEventListener('click',closeNodes);
   $('neAdd').addEventListener('click',(e)=>{ openPalette(neCanvasCenter()); e.stopPropagation(); });
   $('neZin').addEventListener('click',()=>neZoomAt(neCanvasCenter().x,neCanvasCenter().y,1.25));
   $('neZout').addEventListener('click',()=>neZoomAt(neCanvasCenter().x,neCanvasCenter().y,1/1.25));
   $('neFit').addEventListener('click',neFit);
+  $('neViewMode').addEventListener('change',(e)=>{ neViewMode=+e.target.value; });
+  $('neGroup').addEventListener('click',()=>neGroupSel());
+  $('neTemplate').addEventListener('change',(e)=>{
+    if(e.target.value) neInsertTemplate(e.target.value);
+    e.target.value='';
+  });
   const cv=$('necanvas');
   cv.addEventListener('pointerdown',neCanvasDown);
   cv.addEventListener('wheel',neWheel,{passive:false});
@@ -13124,7 +13752,7 @@ function openNodes(i,dive){
   neLayer=i;
   neDive=(dive&&dive.src!==null&&dive.src!==undefined)?{i:i,c:dive.c,src:dive.src}:null;
   const v=neView[i]; nePan={x:v.x,y:v.y}; neZoom=v.z;
-  neSel=null; neDragWire=null; closePalette();
+  neSel=null; neSelSet.clear(); neNav=[]; neDragWire=null; closePalette(); neCrumb();
   $('nodeed').style.display='flex'; neOpen=true;
   $('neTitle').textContent=neDive?
     ('Clip '+LAYER_NAMES[i]+' \u00B7 C'+(neDive.c+1)+' ('+srcName(neDive.src)+') \u2014 HoloMapper Studio'):
@@ -13181,7 +13809,7 @@ function neWheel(e){
   neZoomAt(e.clientX-r.left, e.clientY-r.top, e.deltaY<0?1.15:1/1.15);
 }
 function neFit(){
-  const g=S.graphs[neLayer];
+  const g=neGraph();
   if(!g.nodes.length) return;
   let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
   for(const n of g.nodes){ x0=Math.min(x0,n.x); y0=Math.min(y0,n.y); x1=Math.max(x1,n.x+170); y1=Math.max(y1,n.y+120); }
@@ -13207,10 +13835,10 @@ function nodeTitle(i,nd){
 }
 function drawNodes(){
   const w=$('neworld'); w.innerHTML='';
-  const i=neLayer, g=S.graphs[i];
+  const i=neLayer, g=neGraph();
   for(const nd of g.nodes){
     const def=NTYPES[nd.type];
-    const d=el('div','nnode'+((neSel&&neSel.kind==='node'&&neSel.nid===nd.id)?' sel':''));
+    const d=el('div','nnode'+(((neSel&&neSel.kind==='node'&&neSel.nid===nd.id)||neSelSet.has(nd.id))?' sel':''));
     d.dataset.nid=nd.id;
     d.style.left=nd.x+'px'; d.style.top=nd.y+'px'; d.style.width=NE_W+'px';
     const locked=nd.locked||def.locked;
@@ -13248,7 +13876,20 @@ function drawNodes(){
     head.addEventListener('pointerdown',(e)=>{ neStartNodeDrag(e,i,nd,d); });
     d.addEventListener('pointerdown',(e)=>{
       if(e.target.closest('.nport')||e.target.closest('.nx')) return;
+      if(e.shiftKey){
+        if(neSelSet.has(nd.id)) neSelSet.delete(nd.id); else neSelSet.add(nd.id);
+        neSelect({kind:'node',nid:nd.id});
+        document.querySelectorAll('#neworld .nnode').forEach(el2=>{
+          el2.classList.toggle('sel',neSelSet.has(+el2.dataset.nid)||
+            (neSel&&neSel.kind==='node'&&+el2.dataset.nid===neSel.nid));
+        });
+        return;
+      }
+      neSelSet=new Set([nd.id]);
       neSelect({kind:'node',nid:nd.id});
+    });
+    d.addEventListener('dblclick',(e)=>{
+      if(nd.type==='subnetwork'&&!neNav.length){ e.stopPropagation(); neEnterSub(nd); }
     });
     ports.querySelectorAll('.nport').forEach(pt=>{
       pt.addEventListener('pointerdown',(e)=>{ e.stopPropagation(); e.preventDefault(); neStartWire(e,i,nd,pt); });
@@ -13291,7 +13932,7 @@ function drawWires(){
   const cv=$('necanvas').getBoundingClientRect();
   svg.setAttribute('width',cv.width); svg.setAttribute('height',cv.height);
   let s='';
-  const g=S.graphs[neLayer];
+  const g=neGraph();
   g.wires.forEach((w,wi)=>{
     const a=portScreenPos(w.f.n,'out',w.f.p), b=portScreenPos(w.t.n,'in',w.t.p);
     if(!a||!b) return;
@@ -13332,7 +13973,7 @@ function wouldCycle(g,fromId,toId){
   return false;
 }
 function addWire(i,fromId,fromPort,toId,toPort){
-  const g=S.graphs[i];
+  const g=neGraph();
   const fn=neNode(i,fromId), tn=neNode(i,toId);
   if(!fn||!tn||fromId===toId) return 'bad';
   const fd=NTYPES[fn.type], td=NTYPES[tn.type];
@@ -13347,12 +13988,12 @@ function addWire(i,fromId,fromPort,toId,toPort){
   return 'ok';
 }
 function addNode(i,type,wx,wy){
-  const g=S.graphs[i], def=NTYPES[type];
+  const g=neGraph(), def=NTYPES[type];
   if(!def) return null;
   if(type==='output'&&g.nodes.some(n=>n.type==='output')) return null;
   const nid=g.seq++;
   const nd={id:nid,type,x:Math.round(wx-84),y:Math.round(wy-20),p:{}};
-  if(def.params) for(const pd of def.params){ nd.p[pd.k]=pd.def; regNodeParam(i,nid,pd); }
+  if(def.params) for(const pd of def.params){ nd.p[pd.k]=pd.def; regNodeParam(i,nid,pd); S.params[nodeParamId(i,nid,pd.k)]=pd.def; }
   g.nodes.push(nd);
   touchGraph(i); saveState();
   drawNodes(); drawWires();
@@ -13360,7 +14001,7 @@ function addNode(i,type,wx,wy){
   return nd;
 }
 function deleteNode(i,nid){
-  const g=S.graphs[i];
+  const g=neGraph();
   const nd=neNode(i,nid);
   if(!nd||nd.locked||NTYPES[nd.type].locked) return;
   g.nodes=g.nodes.filter(n=>n.id!==nid);
@@ -13375,11 +14016,69 @@ function deleteNode(i,nid){
 function neDeleteSel(){
   if(!neSel) return;
   if(neSel.kind==='wire'){
-    const g=S.graphs[neLayer];
+    const g=neGraph();
     g.wires.splice(neSel.wi,1); neSel=null;
     touchGraph(neLayer); saveState(); drawWires(); return;
   }
-  if(neSel.kind==='node') deleteNode(neLayer,neSel.nid);
+  if(neSel.kind==='node'){
+    const ids=neSelSet.size>1?[...neSelSet]:[neSel.nid];
+    for(const id of ids) deleteNode(neLayer,id);
+    neSelSet.clear();
+  }
+}
+function neGroupSel(){
+  if(neNav.length){ showErr('Subnetworks are single-level for now.'); return; }
+  const i=neLayer, g=S.graphs[i];
+  const ids=[...neSelSet].filter(id=>{
+    const n=neNode(i,id); return n&&!n.locked&&!NTYPES[n.type].locked; });
+  if(ids.length<1){ showErr('Shift-click nodes to select, then Group.'); return; }
+  const idSet=new Set(ids);
+  const nodes=ids.map(id=>neNode(i,id));
+  const cx=nodes.reduce((a,n)=>a+n.x,0)/nodes.length;
+  const cy=nodes.reduce((a,n)=>a+n.y,0)/nodes.length;
+  const sub={seq:g.seq,rev:0,nodes:[],wires:[]};
+  const subIn={id:g.seq++,type:'subin',x:40,y:170,p:{},locked:true};
+  const subOut={id:g.seq++,type:'output',x:640,y:170,p:{},locked:true};
+  sub.nodes.push(subIn,...nodes,subOut);
+  let dropped=0, inWired=false, outWired=false;
+  const keepWires=[];
+  for(const w of g.wires){
+    const fIn=idSet.has(w.f.n), tIn=idSet.has(w.t.n);
+    if(fIn&&tIn){ sub.wires.push(w); continue; }
+    if(!fIn&&tIn){
+      const tn=neNode(i,w.t.n), kind=(NTYPES[tn.type].ins[w.t.p]||{}).kind||'tex';
+      if(kind==='tex'&&!inWired){
+        sub.wires.push({f:{n:subIn.id,p:0},t:w.t});
+        keepWires.push({f:w.f,t:{n:-1,p:0}}); inWired=true;
+      }else dropped++;
+      continue;
+    }
+    if(fIn&&!tIn){
+      const fn=neNode(i,w.f.n), kind=(NTYPES[fn.type].outs[w.f.p]||{}).kind||'tex';
+      if(kind==='tex'&&!outWired){
+        sub.wires.push({f:w.f,t:{n:subOut.id,p:0}});
+        keepWires.push({f:{n:-1,p:0},t:w.t}); outWired=true;
+      }else dropped++;
+      continue;
+    }
+    keepWires.push(w);
+  }
+  if(!outWired){
+    const last=nodes[nodes.length-1];
+    if((NTYPES[last.type].outs||[]).some(p=>!p.kind))
+      sub.wires.push({f:{n:last.id,p:0},t:{n:subOut.id,p:0}});
+  }
+  const subNode={id:g.seq++,type:'subnetwork',x:Math.round(cx),y:Math.round(cy),p:{},sub};
+  sub.seq=g.seq;
+  g.nodes=g.nodes.filter(n=>!idSet.has(n.id));
+  g.nodes.push(subNode);
+  g.wires=keepWires.map(w=>({
+    f:w.f.n===-1?{n:subNode.id,p:0}:w.f,
+    t:w.t.n===-1?{n:subNode.id,p:0}:w.t}));
+  neSelSet=new Set([subNode.id]);
+  touchGraph(i); saveState(); drawNodes(); drawWires();
+  neSelect({kind:'node',nid:subNode.id});
+  if(dropped) showErr(dropped+' non-tex boundary wire(s) dropped — subnetwork passes tex in/out.');
 }
 function neDuplicateSel(){
   if(!neSel||neSel.kind!=='node') return;
@@ -13409,9 +14108,11 @@ function neCanvasDown(e){
 function neStartNodeDrag(e,i,nd,d){
   if(e.button!==0) return;
   e.stopPropagation(); e.preventDefault();
+  if(!neSelSet.has(nd.id)) neSelSet=new Set([nd.id]);
   neSelect({kind:'node',nid:nd.id});
-  const sx=e.clientX, sy=e.clientY, ox=nd.x, oy=nd.y;
-  neNodeDrag={sx,sy,ox,oy,nd,d,moved:false};
+  const origins={};
+  for(const id of neSelSet){ const n=neNode(i,id); if(n) origins[id]={x:n.x,y:n.y}; }
+  neNodeDrag={sx:e.clientX,sy:e.clientY,ox:nd.x,oy:nd.y,nd,d,moved:false,origins};
 }
 function neStartWire(e,i,nd,pt){
   const dir=pt.dataset.dir, port=+pt.dataset.p;
@@ -13430,8 +14131,16 @@ function nePointerMove(e){
     const d=neNodeDrag;
     const dx=(e.clientX-d.sx)/neZoom, dy=(e.clientY-d.sy)/neZoom;
     if(Math.abs(e.clientX-d.sx)+Math.abs(e.clientY-d.sy)>3) d.moved=true;
-    d.nd.x=Math.round(d.ox+dx); d.nd.y=Math.round(d.oy+dy);
-    d.d.style.left=d.nd.x+'px'; d.d.style.top=d.nd.y+'px';
+    for(const id of Object.keys(d.origins||{})){
+      const n=neNode(neLayer,+id); if(!n) continue;
+      n.x=Math.round(d.origins[id].x+dx); n.y=Math.round(d.origins[id].y+dy);
+      const el2=document.querySelector('#neworld .nnode[data-nid="'+id+'"]');
+      if(el2){ el2.style.left=n.x+'px'; el2.style.top=n.y+'px'; }
+    }
+    if(!d.origins||!Object.keys(d.origins).length){
+      d.nd.x=Math.round(d.ox+dx); d.nd.y=Math.round(d.oy+dy);
+      d.d.style.left=d.nd.x+'px'; d.d.style.top=d.nd.y+'px';
+    }
     drawWires();
     return;
   }
@@ -13472,35 +14181,133 @@ function neKey(e){
   if(!neOpen) return;
   const t=e.target;
   const typing=t&&(t.matches&& (t.matches('input,textarea,select')||t.isContentEditable));
-  if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault(); closeNodes(); return; }
+  if(e.key==='Escape'){ e.stopPropagation(); e.preventDefault();
+    const pal=$('nepal'); if(pal&&pal.style.display!=='none'){ closePalette(); return; }
+    if(neNav.length){ neLeaveSub(); return; }
+    closeNodes(); return; }
   if(typing) return;
   if(e.key==='Tab'){ e.preventDefault(); e.stopPropagation(); closeNodes(); return; }
   if(e.key==='n'||e.key==='N'){ e.stopPropagation(); return; }
   if(e.key==='Delete'||e.key==='Backspace'){ e.preventDefault(); e.stopPropagation(); neDeleteSel(); }
   else if((e.key==='d'||e.key==='D')&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); e.stopPropagation(); neDuplicateSel(); }
+  else if((e.key==='g'||e.key==='G')&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); e.stopPropagation(); neGroupSel(); }
+}
+/* ----- templates ----- */
+const NE_TEMPLATES={
+  surface:{nodes:[
+    ['mesh3d',60,60,{mesh:0}],['deformer',60,240,{kind:0,amt:0.62}],
+    ['material3d',300,60,{shading:1/6,metal:0.55,rough:0.34,hue:0.55,sat:0.85,bright:0.42,tex:4/7,mask:0,texAmt:0.65,texScale:0.35,emis:0.12}],
+    ['texgen',300,260,{kind:0,scale:0.4,hue:0.62}],['light3d',540,40,{}],
+    ['light3d',540,220,{kind:0.5,px:0.25,py:0.35,hue:0.58,inten:0.3}],
+    ['env3d',540,400,{}],['camera3d',760,400,{}],
+    ['scene3d',780,120,{}],['bloom',1010,120,{thr:0.35,str:0.35}]],
+   wires:[[0,0,1,0],[1,0,8,0],[2,0,8,1],[3,0,2,1],[3,0,2,2],[4,0,5,0],[5,0,8,3],
+          [6,0,8,4],[7,0,8,5],[8,0,9,0]],out:9},
+  glass:{nodes:[
+    ['mesh3d',60,80,{mesh:0,scale:0.55,spin:0.12}],
+    ['material3d',300,80,{glass:1,rough:0.08,ior:0.5,hue:0.52,emis:0.35,tex:6/7,mask:2/3,texAmt:0.7}],
+    ['texgen',60,300,{kind:1/6,scale:0.45,hue:0.75}],
+    ['light3d',540,40,{}],['env3d',540,240,{skyVal:0.65,inten:0.6}],
+    ['camera3d',540,420,{}],['scene3d',780,120,{}]],
+   wires:[[0,0,6,0],[1,0,6,1],[2,0,6,2],[3,0,6,3],[4,0,6,4],[5,0,6,5]],out:6},
+  noise:{nodes:[
+    ['mesh3d',60,80,{mesh:1/12,spin:0.3}],
+    ['deformer',60,280,{kind:0.75,amt:0.75,freq:0.5,speed:0.45}],
+    ['material3d',300,80,{shading:2/6,iri:0.85,rough:0.3,metal:0.4,tex:2/7,mask:1/3,texAmt:0.8,emis:0.15}],
+    ['light3d',540,40,{}],['env3d',540,240,{}],['camera3d',540,420,{}],
+    ['scene3d',780,120,{}]],
+   wires:[[0,0,1,0],[1,0,6,0],[2,0,6,1],[3,0,6,3],[4,0,6,4],[5,0,6,5]],out:6},
+  clay:{nodes:[
+    ['mesh3d',60,80,{mesh:10/12,spin:0.15}],
+    ['material3d',300,80,{shading:0,hue:0.08,sat:0.15,bright:0.75}],
+    ['light3d',540,40,{sat:0.05,inten:0.55}],
+    ['env3d',540,240,{skySat:0.1,skyVal:0.5,fogAmt:0}],
+    ['camera3d',540,420,{}],['scene3d',780,120,{}]],
+   wires:[[0,0,5,0],[1,0,5,1],[2,0,5,3],[3,0,5,4],[4,0,5,5]],out:5},
+  sdfchain:{nodes:[
+    ['sdfprim',60,60,{shape:3/13,size:0.45}],
+    ['sdfwarp',60,240,{warp:1/8,amt:0.62}],
+    ['material3d',300,60,{shading:2/6,metal:0.65,rough:0.24,iri:0.8,tex:4/7,mask:0,texAmt:0.6,emis:0.18}],
+    ['light3d',540,40,{}],
+    ['light3d',540,220,{kind:0.5,px:0.2,py:0.3,hue:0.85,inten:0.35}],
+    ['env3d',540,400,{}],['camera3d',760,400,{auto:0.32}],
+    ['sdfrender',780,120,{}],['bloom',1010,120,{thr:0.35,str:0.35}]],
+   wires:[[0,0,1,0],[1,0,7,0],[2,0,7,1],[3,0,4,0],[4,0,7,4],
+          [5,0,7,5],[6,0,7,6],[7,0,8,0]],out:8},
+};
+function neInsertTemplate(name){
+  const tpl=NE_TEMPLATES[name]; if(!tpl) return;
+  const i=neLayer, g=neGraph();
+  const oy=g.nodes.reduce((a,n)=>Math.max(a,n.y),0)+160;
+  const made=[];
+  for(const [type,x,y,params] of tpl.nodes){
+    const nd=addNode(i,type,x+84,y+oy+20);
+    if(!nd){ made.push(null); continue; }
+    for(const k of Object.keys(params||{})){
+      const id=nodeParamId(i,nd.id,k);
+      if(S.params[id]!==undefined){ setParam(id,params[k]); nd.p[k]=params[k]; }
+    }
+    made.push(nd);
+  }
+  for(const [f,fp,t,tp] of tpl.wires)
+    if(made[f]&&made[t]) addWire(i,made[f].id,fp,made[t].id,tp);
+  const out=g.nodes.find(n=>n.type==='output');
+  if(out&&made[tpl.out]) addWire(i,made[tpl.out].id,0,out.id,0);
+  drawNodes(); drawWires(); neFit();
+  showErr('Template inserted and wired to Output.');
 }
 /* ----- palette ----- */
 function openPalette(at){
   const pal=$('nepal');
   pal.style.display='block';
-  pal.style.left=clamp(at.x,8,Math.max(8,$('necanvas').clientWidth-230))+'px';
-  pal.style.top=clamp(at.y,8,Math.max(8,$('necanvas').clientHeight-320))+'px';
+  pal.style.left=clamp(at.x,8,Math.max(8,$('necanvas').clientWidth-260))+'px';
+  pal.style.top=clamp(at.y,8,Math.max(8,$('necanvas').clientHeight-380))+'px';
+  const w=neScreenToWorld(at.x,at.y);
   pal.innerHTML='';
   pal.appendChild(el('div','nepalt','Add node <span class="nx" id="nepalx">\u00D7</span>'));
-  const w=neScreenToWorld(at.x,at.y);
-  for(const grp of N_GROUPS){
-    const types=Object.keys(NTYPES).filter(t=>NTYPES[t].group===grp&&!NTYPES[t].locked);
-    if(!types.length) continue;
-    pal.appendChild(el('div','nepalg',grp));
-    for(const tp of types){
-      const def=NTYPES[tp];
-      const b=el('button','nepalb');
-      b.innerHTML='<span class="ndot" style="background:'+def.color+'"></span>'+escapeHtml(def.label);
-      b.addEventListener('click',()=>{ addNode(neLayer,tp,w.x+Math.random()*40,w.y+Math.random()*40); closePalette(); });
-      pal.appendChild(b);
+  const search=document.createElement('input');
+  search.id='nepalsearch'; search.type='text'; search.placeholder='Search operators\u2026';
+  search.autocomplete='off'; search.spellcheck=false;
+  pal.appendChild(search);
+  const list=el('div','nepallist'); pal.appendChild(list);
+  let firstType=null;
+  function renderList(q){
+    list.innerHTML=''; firstType=null;
+    q=(q||'').trim().toLowerCase();
+    for(const grp of N_GROUPS){
+      const types=Object.keys(NTYPES).filter(t=>{
+        const d=NTYPES[t];
+        if(d.group!==grp||d.locked) return false;
+        if(!q) return true;
+        return d.label.toLowerCase().indexOf(q)>=0||grp.toLowerCase().indexOf(q)>=0||t.indexOf(q)>=0;
+      });
+      if(!types.length) continue;
+      const total=Object.keys(NTYPES).filter(t=>NTYPES[t].group===grp&&!NTYPES[t].locked).length;
+      list.appendChild(el('div','nepalg',grp+' \u00B7 '+(q?types.length+'/'+total:total)));
+      for(const tp of types){
+        if(!firstType) firstType=tp;
+        const def=NTYPES[tp];
+        const b=el('button','nepalb');
+        b.dataset.type=tp;
+        b.innerHTML='<span class="ndot" style="background:'+def.color+'"></span>'+escapeHtml(def.label);
+        b.addEventListener('click',()=>{ addNode(neLayer,tp,w.x+Math.random()*40,w.y+Math.random()*40); closePalette(); });
+        list.appendChild(b);
+      }
     }
+    if(!firstType) list.appendChild(el('div','nepalg','no matches'));
   }
+  renderList('');
+  search.addEventListener('input',()=>renderList(search.value));
+  search.addEventListener('keydown',(e)=>{
+    e.stopPropagation();
+    if(e.key==='Enter'&&firstType){
+      e.preventDefault();
+      addNode(neLayer,firstType,w.x+Math.random()*40,w.y+Math.random()*40);
+      closePalette();
+    }else if(e.key==='Escape'){ e.preventDefault(); closePalette(); }
+  });
   $('nepalx').addEventListener('click',(e)=>{ e.stopPropagation(); closePalette(); });
+  setTimeout(()=>{ try{ search.focus(); }catch(e){} },0);
 }
 function closePalette(){ const p=$('nepal'); if(p) p.style.display='none'; }
 
@@ -13532,6 +14339,9 @@ function renderNodeProps(nd){
   }
   const def=NTYPES[nd.type];
   host.appendChild(el('div','nepname',escapeHtml(nodeTitle(i,nd))));
+  const portLine=(ports,dir)=>(ports||[]).map(p=>dir+' '+p.label+(p.kind?' ('+p.kind+')':' (tex)')).join('  \u00B7  ');
+  const meta=[def.group,portLine(def.ins,'in'),portLine(def.outs,'out')].filter(Boolean).join('   |   ');
+  host.appendChild(el('div','dim',meta));
   if(nd.type==='lfo'){ buildModulatorNodeEditor(host,i,nd.mod); return; }
   if(nd.type==='audiof'){
     host.appendChild(mkHint('Live levels from the audio bus (post Audio Amount). Value-wire routing of these signals is a later phase.'));
