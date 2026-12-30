@@ -1551,7 +1551,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.70';
+const APP_VERSION='1.9.71';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -12234,6 +12234,41 @@ const NTYPES={
       {k:'sy',label:'Scale Y',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
       {k:'sz',label:'Scale Z',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
     ]},
+  clonernode:{label:'Cloner',group:'Mesh',color:'#22d3ee',
+    ins:[{label:'mesh in',kind:'mesh'}],outs:[{label:'mesh',kind:'mesh'}],
+    params:[
+      {k:'mode',label:'Mode',kind:'discrete',def:0,
+       opts:['Grid','Radial','Linear','Honeycomb','Spline','Object']},
+      {k:'mesh',label:'Mesh (no input)',kind:'discrete',def:10/12,
+       opts:['Icosahedron','Torus Knot','Box','Tetra','Torus','Cone','Cylinder','Capsule','Helix','Star','Gem','Diamond','Quad']},
+      {k:'cntX',label:'Count X / Count',def:2/11,map:v=>Math.round(1+v*11),fmt:v=>String(Math.round(1+v*11))},
+      {k:'cntY',label:'Count Y',def:2/11,map:v=>Math.round(1+v*11),fmt:v=>String(Math.round(1+v*11))},
+      {k:'cntZ',label:'Count Z',def:0,map:v=>Math.round(1+v*11),fmt:v=>String(Math.round(1+v*11))},
+      {k:'spacing',label:'Spacing / Step',def:0.36,map:v=>0.2+v*1.8,fmt:v=>(0.2+v*1.8).toFixed(2)},
+      {k:'radius',label:'Radius',def:0.41,map:v=>0.3+v*3.2,fmt:v=>(0.3+v*3.2).toFixed(2)},
+      {k:'arc',label:'Arc',def:1,map:v=>30+v*330,fmt:v=>Math.round(30+v*330)+'°'},
+      {k:'scale',label:'Clone Scale',def:0.32,map:v=>0.1+v*1.4,fmt:v=>(0.1+v*1.4).toFixed(2)+'x'},
+      {k:'rotX',label:'Rotation X',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'°'},
+      {k:'rotY',label:'Rotation Y',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'°'},
+      {k:'rotZ',label:'Rotation Z',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'°'},
+      {k:'spin',label:'Spin (no input)',def:0.12,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
+      {k:'scope',label:'Effector Scope',kind:'discrete',def:0,
+       opts:['Grouped','Per-Clone']},
+      {k:'randAmt',label:'Random Position',def:0,map:v=>v*1.2,fmt:v=>(v*1.2).toFixed(2)},
+      {k:'randRot',label:'Random Rotation',def:0,map:v=>v*180,fmt:v=>Math.round(v*180)+'°'},
+      {k:'seed',label:'Seed',def:0.3},
+      {k:'formulaAmt',label:'Formula Amount',def:0,map:v=>v*1.2,fmt:v=>(v*1.2).toFixed(2)},
+      {k:'formulaFreq',label:'Formula Frequency',def:0.3,map:v=>0.2+v*4.8,fmt:v=>(0.2+v*4.8).toFixed(1)},
+      {k:'formulaSpeed',label:'Formula Speed',def:0.25,map:v=>v*3,fmt:v=>(v*3).toFixed(2)+'x'},
+      {k:'shaderAmt',label:'Shader Field Amount',def:0,map:v=>v*1.2,fmt:v=>(v*1.2).toFixed(2)},
+      {k:'fieldScale',label:'Field Scale',def:0.3,map:v=>0.2+v*3.8,fmt:v=>(0.2+v*3.8).toFixed(1)},
+      {k:'plainAmt',label:'Plain Move Y',def:0.5,map:v=>(v-0.5)*2.4,fmt:v=>((v-0.5)*2.4).toFixed(2)},
+      {k:'plainScale',label:'Plain Scale',def:0.5,map:v=>v*2,fmt:v=>(v*2).toFixed(2)+'x'},
+      {k:'falloff',label:'Plain Falloff',kind:'discrete',def:0,
+       opts:['Infinite','Linear','Sphere','Box']},
+      {k:'fallRad',label:'Falloff Radius',def:0.45,map:v=>0.3+v*4.7,fmt:v=>(0.3+v*4.7).toFixed(1)},
+      {k:'hueVar',label:'Hue Variation',def:0,fmt:v=>Math.round(v*100)+'%'},
+    ]},
   material3d:{label:'Material',group:'Material',color:'#f472b6',
     ins:[{label:'color tex'},{label:'rough tex'},{label:'glow tex'},{label:'disp tex'}],outs:[NPORT_MAT],
     params:[
@@ -13139,6 +13174,99 @@ vec3 viewModeCol(vec3 col,vec3 n,float dist,vec3 clown){
  if(u_viewMode<4.5){float d=clamp(1.0-dist*0.09,0.0,1.0);return vec3(d);}
  return clown;}
 `;
+
+/* ----- node Cloner (v1.9.71): mesh in -> mesh out, stackable -----
+   A Cloner node clones whatever mesh data feeds it. If that input is
+   itself a Cloner, its whole arrangement is cloned as one grouped
+   unit per outer clone (cloner-in-cloner, both nodes visible in the
+   graph, each with its own inspector). Output mesh data carries a
+   composed instance list; 3D Scene draws it instanced. Effector
+   Scope: Grouped = effectors sample once per outer clone and move
+   the inner cluster as one; Per-Clone = sampled per leaf. */
+const NODE_CLONE_CAP=20000;
+const _cloneCapWarned=new Set();
+function nodeClLayout(P){
+  const out=[], mode=P.mode;
+  if(mode===0){
+    for(let ix=0;ix<P.cntX;ix++)for(let iy=0;iy<P.cntY;iy++)for(let iz=0;iz<P.cntZ;iz++)
+      out.push({p:[(ix-(P.cntX-1)/2)*P.spacing,(iy-(P.cntY-1)/2)*P.spacing,
+                   (iz-(P.cntZ-1)/2)*P.spacing],r:[0,0,0]});
+  }else if(mode===1){
+    const n=Math.max(2,P.cntX*3), arc=P.arc*Math.PI/180;
+    for(let k=0;k<n;k++){
+      const a=arc>=6.28?(k/n)*arc:(k/(n-1))*arc;
+      out.push({p:[Math.cos(a)*P.radius,Math.sin(a)*P.radius,0],r:[0,0,a]});
+    }
+  }else if(mode===2){
+    const n=Math.max(2,P.cntX*2);
+    for(let k=0;k<n;k++)
+      out.push({p:[(k-(n-1)/2)*P.spacing,(k-(n-1)/2)*P.spacing*0.35,0],r:[0,0,0]});
+  }else if(mode===3){
+    for(let iy=0;iy<P.cntY;iy++)for(let ix=0;ix<P.cntX;ix++)
+      out.push({p:[(ix-(P.cntX-1)/2)*P.spacing+(iy%2?P.spacing*0.5:0),
+                   (iy-(P.cntY-1)/2)*P.spacing*0.866,0],r:[0,0,0]});
+  }else if(mode===4){
+    const n=Math.max(2,P.cntX*4), H=P.radius*1.6;
+    for(let k=0;k<n;k++){
+      const u=k/(n-1), a=u*3*6.28318;
+      out.push({p:[Math.cos(a)*P.radius,(u-0.5)*H,Math.sin(a)*P.radius],
+                r:[0,Math.atan2(Math.cos(a),Math.sin(a)),0]});
+    }
+  }else{
+    const n=Math.max(2,P.cntX*6);
+    let seed=Math.floor(P.seed*100000)+13;
+    const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+    for(let k=0;k<n;k++){
+      const th=rnd()*6.28318, ph=Math.acos(clamp(rnd()*2-1,-1,1));
+      const p=[P.radius*Math.sin(ph)*Math.cos(th),P.radius*Math.cos(ph),
+               P.radius*Math.sin(ph)*Math.sin(th)];
+      out.push({p:p,r:[Math.asin(clamp(p[1]/P.radius,-1,1)),Math.atan2(p[0],p[2]),0]});
+    }
+  }
+  return out;
+}
+function nodeClHash(n,seed){
+  let x=Math.sin(n*127.1+seed*311.7)*43758.5453;
+  return x-Math.floor(x);
+}
+function nodeClEffector(P,pos,idx,t){
+  /* returns {pos:[x,y,z],rot:[rx,ry,rz],scl,hue} for one sample point */
+  const e={pos:[0,0,0],rot:[0,0,0],scl:1,hue:0};
+  if(P.randAmt>0||P.randRot>0){
+    e.pos[0]+=(nodeClHash(idx*3+1,P.seed)-0.5)*P.randAmt;
+    e.pos[1]+=(nodeClHash(idx*3+2,P.seed)-0.5)*P.randAmt;
+    e.pos[2]+=(nodeClHash(idx*3+3,P.seed)-0.5)*P.randAmt;
+    const rr=P.randRot*Math.PI/180;
+    e.rot[0]+=(nodeClHash(idx*3+4,P.seed)-0.5)*rr;
+    e.rot[1]+=(nodeClHash(idx*3+5,P.seed)-0.5)*rr;
+    e.rot[2]+=(nodeClHash(idx*3+6,P.seed)-0.5)*rr;
+  }
+  if(P.formulaAmt>0){
+    const w=Math.sin((pos[0]+pos[1]*0.7)*P.formulaFreq+t*P.formulaSpeed*2.2+idx*0.35);
+    e.pos[1]+=w*P.formulaAmt;
+    e.rot[2]+=w*P.formulaAmt*0.45;
+    e.scl*=1+w*P.formulaAmt*0.22;
+  }
+  if(P.shaderAmt>0){
+    const q=[pos[0]*P.fieldScale,pos[1]*P.fieldScale,pos[2]*P.fieldScale];
+    const f=Math.sin(q[0]*2.1+t*0.9)*Math.sin(q[1]*1.7-t*0.7)*Math.sin(q[2]*2.4+t*0.5);
+    e.pos[1]+=f*P.shaderAmt;
+    e.scl*=Math.max(0.05,1+f*P.shaderAmt*0.55);
+    e.hue+=f*P.shaderAmt*0.35;
+    e.rot[1]+=f*P.shaderAmt*0.6;
+  }
+  const plainOn=Math.abs(P.plainAmt)>0.001||Math.abs(P.plainScale-1)>0.001;
+  if(plainOn){
+    let w=1;
+    if(P.falloff===1) w=clamp(1-Math.abs(pos[0])/P.fallRad,0,1);
+    else if(P.falloff===2) w=clamp(1-Math.hypot(pos[0],pos[1],pos[2])/P.fallRad,0,1);
+    else if(P.falloff===3) w=clamp(1-Math.max(Math.abs(pos[0]),Math.abs(pos[1]),Math.abs(pos[2]))/P.fallRad,0,1);
+    e.pos[1]+=P.plainAmt*w;
+    e.scl*=1+(P.plainScale-1)*w;
+  }
+  if(P.hueVar>0) e.hue+=(nodeClHash(idx*7+9,P.seed)-0.5)*P.hueVar;
+  return e;
+}
 function evalNodeData(i,nd,t){
   const idp='L'+i+'.N'+nd.id+'.';
   if(nd.type==='mesh3d'){
@@ -13157,6 +13285,53 @@ function evalNodeData(i,nd,t){
       ? Object.assign({},base,{deformers:(base.deformers||[]).concat([d])})
       : {kind:'mesh',geo:0,scale:1,spin:0,tilt:0,pos:[0,0,0],rot:[0,0,0],
          scl:[1,1,1],deformers:[d]};
+  }else if(nd.type==='clonernode'){
+    const base=_dataIns[0];
+    const P={mode:Math.round(eff(idp+'mode')*5),
+      cntX:neff(i,nd.id,'cntX'),cntY:neff(i,nd.id,'cntY'),cntZ:neff(i,nd.id,'cntZ'),
+      spacing:neff(i,nd.id,'spacing'),radius:neff(i,nd.id,'radius'),
+      arc:neff(i,nd.id,'arc'),scale:neff(i,nd.id,'scale'),
+      scope:Math.round(eff(idp+'scope')),
+      randAmt:neff(i,nd.id,'randAmt'),randRot:neff(i,nd.id,'randRot'),
+      seed:eff(idp+'seed'),
+      formulaAmt:neff(i,nd.id,'formulaAmt'),formulaFreq:neff(i,nd.id,'formulaFreq'),
+      formulaSpeed:neff(i,nd.id,'formulaSpeed'),
+      shaderAmt:neff(i,nd.id,'shaderAmt'),fieldScale:neff(i,nd.id,'fieldScale'),
+      plainAmt:neff(i,nd.id,'plainAmt'),plainScale:neff(i,nd.id,'plainScale'),
+      falloff:Math.round(eff(idp+'falloff')*3),fallRad:neff(i,nd.id,'fallRad'),
+      hueVar:eff(idp+'hueVar')};
+    const dg=Math.PI/180;
+    const nodeRot=[neff(i,nd.id,'rotX')*dg,neff(i,nd.id,'rotY')*dg,neff(i,nd.id,'rotZ')*dg];
+    const inner=(base&&base.kind==='mesh'&&base.clones&&base.clones.length)
+      ? base.clones : [{p:[0,0,0],r:[0,0,0],s:1,hue:0}];
+    const outer=nodeClLayout(P);
+    const clones=[];
+    outer.forEach((o,oi)=>{
+      const oRot=[o.r[0]+nodeRot[0],o.r[1]+nodeRot[1],o.r[2]+nodeRot[2]];
+      const effG=P.scope===0?nodeClEffector(P,o.p,oi,t):null;
+      inner.forEach((inn,ii)=>{
+        if(clones.length>=NODE_CLONE_CAP) return;
+        const lp=clRot3([inn.p[0]*P.scale,inn.p[1]*P.scale,inn.p[2]*P.scale],oRot);
+        const p0=[o.p[0]+lp[0],o.p[1]+lp[1],o.p[2]+lp[2]];
+        const e=effG||nodeClEffector(P,p0,oi*inner.length+ii,t);
+        clones.push({
+          p:[p0[0]+e.pos[0],p0[1]+e.pos[1],p0[2]+e.pos[2]],
+          r:[inn.r[0]+oRot[0]+e.rot[0],inn.r[1]+oRot[1]+e.rot[1],inn.r[2]+oRot[2]+e.rot[2]],
+          s:inn.s*P.scale*e.scl,
+          hue:(inn.hue||0)+e.hue});
+      });
+    });
+    if(outer.length*inner.length>NODE_CLONE_CAP&&!_cloneCapWarned.has(i+'.'+nd.id)){
+      _cloneCapWarned.add(i+'.'+nd.id);
+      if(typeof toast==='function')
+        toast('Cloner node capped at '+NODE_CLONE_CAP.toLocaleString()+' clones — lower a count.');
+    }
+    const src=(base&&base.kind==='mesh')?base
+      :{kind:'mesh',geo:Math.min(12,Math.round(eff(idp+'mesh')*12)),
+        scale:1,spin:neff(i,nd.id,'spin'),tilt:0,pos:[0,0,0],rot:[0,0,0],
+        scl:[1,1,1],deformers:[]};
+    _dataOf[i][nd.id]=Object.assign({},src,{clones:clones,
+      cloneCount:clones.length,outerCount:outer.length,innerCount:inner.length});
   }else if(nd.type==='material3d'){
     const cnt=matShaderCount();
     _dataOf[i][nd.id]={kind:'mat',shader:Math.min(cnt-1,Math.round(eff(idp+'shader')*Math.max(0,cnt-1))),
@@ -13711,7 +13886,7 @@ uniform float u_time;
 uniform vec4 u_def[4]; /* kind, amt, axis, freq */
 uniform float u_defSpeed[4];
 uniform int u_nDef;
-out vec3 v_n; out vec3 v_p; out vec3 v_wp;
+out vec3 v_n; out vec3 v_p; out vec3 v_wp; out float v_hue;
 vec3 deform(vec3 p,vec4 d,float spd){
  float kind=d.x,amt=d.y,axis=d.z,freq=d.w;
  float ax=axis<0.5?p.x:axis<1.5?p.y:p.z;
@@ -13735,10 +13910,103 @@ vec3 deform(vec3 p,vec4 d,float spd){
 void main(){
  vec3 p=a_pos;
  for(int k=0;k<4;k++){ if(k>=u_nDef)break; p=deform(p,u_def[k],u_defSpeed[k]); }
- v_p=p; v_n=u_nm*a_nor;
+ v_p=p; v_n=u_nm*a_nor; v_hue=0.0;
  vec4 wp=u_model*vec4(p,1.0); v_wp=wp.xyz;
  gl_Position=u_mvp*vec4(p,1.0);
 }`;
+
+const MAT_VS_INST=`#version 300 es
+layout(location=0) in vec3 a_pos;
+layout(location=1) in vec3 a_nor;
+layout(location=2) in vec3 a_ipos;
+layout(location=3) in vec3 a_irot;
+layout(location=4) in vec2 a_iscl;
+uniform mat4 u_mvp; uniform mat4 u_model; uniform mat3 u_nm;
+uniform float u_time;
+uniform vec4 u_def[4];
+uniform float u_defSpeed[4];
+uniform int u_nDef;
+out vec3 v_n; out vec3 v_p; out vec3 v_wp; out float v_hue;
+vec3 deform(vec3 p,vec4 d,float spd){
+ float kind=d.x,amt=d.y,axis=d.z,freq=d.w;
+ float ax=axis<0.5?p.x:axis<1.5?p.y:p.z;
+ if(kind<0.5){ float a=amt*ax*0.9; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.xy=mat2(c,-sn,sn,c)*p.xy;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.yz=mat2(c,-sn,sn,c)*p.yz;
+ }else if(kind<1.5){ float a=amt*ax*2.4; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.yz=mat2(c,-sn,sn,c)*p.yz;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.xy=mat2(c,-sn,sn,c)*p.xy;
+ }else if(kind<2.5){ float f=1.0+amt*ax;
+   if(axis<0.5)p.yz*=f; else if(axis<1.5)p.xz*=f; else p.xy*=f;
+ }else if(kind<3.5){
+   float n=sin(p.x*freq*3.1+u_time*spd*2.0)*sin(p.y*freq*2.7-u_time*spd*1.7)
+          *sin(p.z*freq*3.7+u_time*spd);
+   p+=normalize(p+vec3(0.001))*n*amt*0.35;
+ }else{ p*=1.0+amt*0.45; }
+ return p;
+}
+vec3 rotE(vec3 p,vec3 r){
+ float cx=cos(r.x),sx=sin(r.x),cy=cos(r.y),sy=sin(r.y),cz=cos(r.z),sz=sin(r.z);
+ float t;
+ t=p.y*cx-p.z*sx; p.z=p.y*sx+p.z*cx; p.y=t;
+ t=p.x*cy+p.z*sy; p.z=-p.x*sy+p.z*cy; p.x=t;
+ t=p.x*cz-p.y*sz; p.y=p.x*sz+p.y*cz; p.x=t;
+ return p;
+}
+void main(){
+ vec3 p=a_pos;
+ for(int k=0;k<4;k++){ if(k>=u_nDef)break; p=deform(p,u_def[k],u_defSpeed[k]); }
+ v_p=p;
+ p=rotE(p*a_iscl.x,a_irot)+a_ipos;
+ v_n=u_nm*rotE(a_nor,a_irot);
+ v_hue=a_iscl.y;
+ vec4 wp=u_model*vec4(p,1.0); v_wp=wp.xyz;
+ gl_Position=u_mvp*vec4(p,1.0);
+}`;
+const MAT_VS_IMP_INST=`#version 300 es
+layout(location=0) in vec3 a_pos;
+layout(location=2) in vec3 a_ipos;
+layout(location=3) in vec3 a_irot;
+layout(location=4) in vec2 a_iscl;
+uniform mat4 u_mvp;
+out vec2 v_uv;
+vec3 rotE(vec3 p,vec3 r){
+ float cx=cos(r.x),sx=sin(r.x),cy=cos(r.y),sy=sin(r.y),cz=cos(r.z),sz=sin(r.z);
+ float t;
+ t=p.y*cx-p.z*sx; p.z=p.y*sx+p.z*cx; p.y=t;
+ t=p.x*cy+p.z*sy; p.z=-p.x*sy+p.z*cy; p.x=t;
+ t=p.x*cz-p.y*sz; p.y=p.x*sz+p.y*cz; p.x=t;
+ return p;
+}
+void main(){ v_uv=a_pos.xy*0.5+0.5;
+ gl_Position=u_mvp*vec4(rotE(a_pos*a_iscl.x,a_irot)+a_ipos,1.0); }`;
+let _instBuf=null;
+function uploadInstances(clones){
+  if(!_instBuf) _instBuf=gl.createBuffer();
+  const arr=new Float32Array(clones.length*8);
+  clones.forEach((c,k)=>{
+    arr.set([c.p[0],c.p[1],c.p[2],c.r[0],c.r[1],c.r[2],c.s,c.hue||0],k*8);
+  });
+  gl.bindBuffer(gl.ARRAY_BUFFER,_instBuf);
+  gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,null);
+  return clones.length;
+}
+function bindInstanceAttribs(){
+  gl.bindBuffer(gl.ARRAY_BUFFER,_instBuf);
+  gl.enableVertexAttribArray(2);
+  gl.vertexAttribPointer(2,3,gl.FLOAT,false,32,0); gl.vertexAttribDivisor(2,1);
+  gl.enableVertexAttribArray(3);
+  gl.vertexAttribPointer(3,3,gl.FLOAT,false,32,12); gl.vertexAttribDivisor(3,1);
+  gl.enableVertexAttribArray(4);
+  gl.vertexAttribPointer(4,2,gl.FLOAT,false,32,24); gl.vertexAttribDivisor(4,1);
+  gl.bindBuffer(gl.ARRAY_BUFFER,null);
+}
+function unbindInstanceAttribs(){
+  for(const l of [2,3,4]){ gl.vertexAttribDivisor(l,0); gl.disableVertexAttribArray(l); }
+}
 const MAT_VS_IMP=`#version 300 es
 layout(location=0) in vec3 a_pos;
 layout(location=1) in vec3 a_nor;
@@ -13747,13 +14015,23 @@ out vec2 v_uv;
 void main(){ v_uv=a_pos.xy*0.5+0.5; gl_Position=u_mvp*vec4(a_pos,1.0); }`;
 const MAT_FS_STD=`#version 300 es
 precision highp float;
-out vec4 O; in vec3 v_n; in vec3 v_p; in vec3 v_wp;
+out vec4 O; in vec3 v_n; in vec3 v_p; in vec3 v_wp; in float v_hue;
 uniform vec3 u_col; uniform float u_spec; uniform vec3 u_clown;
+vec3 hueShift(vec3 c,float a){
+ if(abs(a)<0.001)return c;
+ float ca=cos(a*6.28318),sa=sin(a*6.28318);
+ mat3 m=mat3(0.299+0.701*ca+0.168*sa,0.587-0.587*ca+0.330*sa,0.114-0.114*ca-0.500*sa,
+             0.299-0.299*ca-0.328*sa,0.587+0.413*ca+0.035*sa,0.114-0.114*ca+0.292*sa,
+             0.299-0.300*ca+1.250*sa,0.587-0.588*ca-1.050*sa,0.114+0.886*ca-0.203*sa);
+ return m*c;
+}
+
 ${RIG_GLSL}
 void main(){
   vec3 N=normalize(v_n);
   vec3 V=normalize(u_eye-v_wp);
-  vec3 col=u_col*envGrad(N)*0.55;
+  vec3 bcol=hueShift(u_col,v_hue);
+  vec3 col=bcol*envGrad(N)*0.55;
   for(int k=0;k<4;k++){ if(k>=u_nLights)break;
     vec3 Ld=u_lightPos[k]-v_wp; float dl=length(Ld);
     vec3 L=u_lightKind[k]<0.5?normalize(u_lightPos[k]):Ld/max(dl,0.001);
@@ -13766,10 +14044,10 @@ void main(){
     float dif=max(dot(N,L),0.0);
     vec3 H=normalize(L+V);
     float sp=pow(max(dot(N,H),0.0),48.0)*u_spec;
-    col+=(u_col*dif+vec3(sp))*u_lightCol[k]*att;
+    col+=(bcol*dif+vec3(sp))*u_lightCol[k]*att;
   }
   float rim=pow(1.0-abs(dot(N,V)),3.0)*0.22;
-  col+=u_col*rim*envGrad(reflect(-V,N));
+  col+=bcol*rim*envGrad(reflect(-V,N));
   col=applyFog(col,length(u_eye-v_wp));
   col=viewModeCol(col,N,length(u_eye-v_wp),u_clown);
   if(u_viewMode>0.5&&u_viewMode<2.5)col=vec3(0.72)*max(dot(N,normalize(u_lightPos[0])),0.15);
@@ -13802,7 +14080,7 @@ void main(){
 }`;
 const MAT_FS_PBR=`#version 300 es
 precision highp float;
-out vec4 O; in vec3 v_n; in vec3 v_p; in vec3 v_wp;
+out vec4 O; in vec3 v_n; in vec3 v_p; in vec3 v_wp; in float v_hue;
 uniform vec3 u_col; uniform float u_time,u_mode,u_rough,u_iri,u_sss,u_spec;
 uniform float u_texKind,u_mask,u_texScale,u_texAmt;
 uniform float u_metal,u_emis,u_glass,u_ior;
@@ -13812,6 +14090,15 @@ uniform vec4 u_slotOn; /* color, rough, glow, disp wired */
 uniform float u_mapScale,u_mapRot; uniform vec2 u_mapOff;
 uniform mat4 u_lightVP; uniform float u_shadowOn;
 ${RIG_GLSL}
+vec3 hueShift(vec3 c,float a){
+ if(abs(a)<0.001)return c;
+ float ca=cos(a*6.28318),sa=sin(a*6.28318);
+ mat3 m=mat3(0.299+0.701*ca+0.168*sa,0.587-0.587*ca+0.330*sa,0.114-0.114*ca-0.500*sa,
+             0.299-0.299*ca-0.328*sa,0.587+0.413*ca+0.035*sa,0.114-0.114*ca+0.292*sa,
+             0.299-0.300*ca+1.250*sa,0.587-0.588*ca-1.050*sa,0.114+0.886*ca-0.203*sa);
+ return m*c;
+}
+
 float hash13(vec3 p){p=fract(p*0.3183099+vec3(0.1,0.17,0.13));p*=17.0;
  return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
 float vnoise3(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);
@@ -13857,7 +14144,7 @@ void main(){
  vec3 N=normalize(v_n);
  vec3 V=normalize(u_eye-v_wp);
  float dist=length(u_eye-v_wp);
- vec3 base=u_col;
+ vec3 base=hueShift(u_col,v_hue);
  float tex=texFieldOf(int(u_texKind+0.5),v_p*u_texScale);
  float rough=u_rough;vec3 emis=vec3(0.0);
  if(u_texKind>0.5){
@@ -13946,10 +14233,22 @@ void main(){
 let MATPROG=null; const MATIMP={};
 function ensureMatProgs(){
   if(MATPROG) return MATPROG;
-  MATPROG={std:makeProgram(MAT_VS,MAT_FS_STD),fre:makeProgram(MAT_VS,MAT_FS_FRE),pla:makeProgram(MAT_VS,MAT_FS_PLA),pbr:makeProgram(MAT_VS,MAT_FS_PBR)};
+  MATPROG={std:makeProgram(MAT_VS,MAT_FS_STD),fre:makeProgram(MAT_VS,MAT_FS_FRE),pla:makeProgram(MAT_VS,MAT_FS_PLA),pbr:makeProgram(MAT_VS,MAT_FS_PBR),
+    stdI:makeProgram(MAT_VS_INST,MAT_FS_STD),freI:makeProgram(MAT_VS_INST,MAT_FS_FRE),
+    plaI:makeProgram(MAT_VS_INST,MAT_FS_PLA),pbrI:makeProgram(MAT_VS_INST,MAT_FS_PBR)};
   return MATPROG;
 }
-function matImpProg(k){
+function matImpProg(k,inst){
+  if(inst){
+    const im0=S.imports[k]; if(!im0) return null;
+    const c0=MATIMP['i'+k];
+    if(c0&&c0.code===im0.code) return c0.prog;
+    if(c0&&c0.prog) gl.deleteProgram(c0.prog);
+    let pr0=null;
+    try{ pr0=makeProgram(MAT_VS_IMP_INST,FRAG_HEAD+shaderTranslate(im0.code)); }catch(e){ pr0=null; }
+    MATIMP['i'+k]={code:im0.code,prog:pr0};
+    return pr0;
+  }
   const im=S.imports[k]; if(!im) return null;
   const c=MATIMP[k];
   if(c&&c.code===im.code) return c.prog;
@@ -13988,6 +14287,46 @@ vec3 deform(vec3 p,vec4 d,float spd){
 void main(){ vec3 p=a_pos;
  for(int k=0;k<4;k++){ if(k>=u_nDef)break; p=deform(p,u_def[k],u_defSpeed[k]); }
  gl_Position=u_mvp*vec4(p,1.0); }`;
+
+const SHADOW_VS_INST=`#version 300 es
+layout(location=0) in vec3 a_pos;
+layout(location=2) in vec3 a_ipos;
+layout(location=3) in vec3 a_irot;
+layout(location=4) in vec2 a_iscl;
+uniform mat4 u_mvp; uniform float u_time;
+uniform vec4 u_def[4]; uniform float u_defSpeed[4]; uniform int u_nDef;
+vec3 deform(vec3 p,vec4 d,float spd){
+ float kind=d.x,amt=d.y,axis=d.z,freq=d.w;
+ float ax=axis<0.5?p.x:axis<1.5?p.y:p.z;
+ if(kind<0.5){ float a=amt*ax*0.9; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.xy=mat2(c,-sn,sn,c)*p.xy;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.yz=mat2(c,-sn,sn,c)*p.yz;
+ }else if(kind<1.5){ float a=amt*ax*2.4; float c=cos(a),sn=sin(a);
+   if(axis<0.5)p.yz=mat2(c,-sn,sn,c)*p.yz;
+   else if(axis<1.5)p.xz=mat2(c,-sn,sn,c)*p.xz;
+   else p.xy=mat2(c,-sn,sn,c)*p.xy;
+ }else if(kind<2.5){ float f=1.0+amt*ax;
+   if(axis<0.5)p.yz*=f; else if(axis<1.5)p.xz*=f; else p.xy*=f;
+ }else if(kind<3.5){
+   float n=sin(p.x*freq*3.1+u_time*spd*2.0)*sin(p.y*freq*2.7-u_time*spd*1.7)
+          *sin(p.z*freq*3.7+u_time*spd);
+   p+=normalize(p+vec3(0.001))*n*amt*0.35;
+ }else{ p*=1.0+amt*0.45; }
+ return p;
+}
+vec3 rotE(vec3 p,vec3 r){
+ float cx=cos(r.x),sx=sin(r.x),cy=cos(r.y),sy=sin(r.y),cz=cos(r.z),sz=sin(r.z);
+ float t;
+ t=p.y*cx-p.z*sx; p.z=p.y*sx+p.z*cx; p.y=t;
+ t=p.x*cy+p.z*sy; p.z=-p.x*sy+p.z*cy; p.x=t;
+ t=p.x*cz-p.y*sz; p.y=p.x*sz+p.y*cz; p.x=t;
+ return p;
+}
+void main(){ vec3 p=a_pos;
+ for(int k=0;k<4;k++){ if(k>=u_nDef)break; p=deform(p,u_def[k],u_defSpeed[k]); }
+ gl_Position=u_mvp*vec4(rotE(p*a_iscl.x,a_irot)+a_ipos,1.0); }`;
+let SHADOW_PROG_INST=null;
 const SHADOW_FS=`#version 300 es
 precision highp float; out vec4 O;
 void main(){ O=vec4(gl_FragCoord.z,0.0,0.0,1.0); }`;
@@ -14058,6 +14397,7 @@ function renderScene3D(i,nd,t,ins,T){
   /* key-light shadow map (first light, when its Shadow toggle is on) */
   const key=rig.lights[0];
   let lightVP=null;
+  const instN=(mesh.clones&&mesh.clones.length)?uploadInstances(mesh.clones):0;
   if(key&&key.shadow&&neViewMode!==3&&neViewMode!==4){
     if(!SHADOW_T) SHADOW_T=makeTarget(1024,1024,true);
     if(!SHADOW_PROG) SHADOW_PROG=makeProgram(SHADOW_VS,SHADOW_FS);
@@ -14072,25 +14412,32 @@ function renderScene3D(i,nd,t,ins,T){
       gl.viewport(0,0,1024,1024);
       gl.clearColor(1,1,1,1);
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-      gl.useProgram(SHADOW_PROG);
-      gl.uniformMatrix4fv(U(SHADOW_PROG,'u_mvp'),false,m4mul(lightVP,model));
-      setDeformUniforms(SHADOW_PROG,mesh,t);
+      const SP=(instN&&SHADOW_PROG_INST!==false)
+        ?(SHADOW_PROG_INST||(SHADOW_PROG_INST=makeProgram(SHADOW_VS_INST,SHADOW_FS)||false))
+        :SHADOW_PROG;
+      gl.useProgram(SP);
+      gl.uniformMatrix4fv(U(SP,'u_mvp'),false,m4mul(lightVP,model));
+      setDeformUniforms(SP,mesh,t);
+      if(instN&&SP!==SHADOW_PROG) bindInstanceAttribs();
       gl.bindBuffer(gl.ARRAY_BUFFER,geo.pos);
       gl.enableVertexAttribArray(0);
       gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,geo.idx);
       gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.disable(gl.BLEND);
-      gl.drawElements(gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0);
+      if(instN&&SP!==SHADOW_PROG){
+        gl.drawElementsInstanced(gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0,instN);
+        unbindInstanceAttribs();
+      }else gl.drawElements(gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0);
       gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb);
       gl.viewport(0,0,T.w,T.h);
     }
   }
   let prog=null, imported=-1;
-  if(mat.shading>0||mat.glass) prog=MP.pbr;
-  else if(mat.shader===0) prog=MP.std;
-  else if(mat.shader===1) prog=MP.fre;
-  else if(mat.shader===2) prog=MP.pla;
-  else{ imported=mat.shader-3; prog=matImpProg(imported); }
+  if(mat.shading>0||mat.glass) prog=instN?MP.pbrI:MP.pbr;
+  else if(mat.shader===0) prog=instN?MP.stdI:MP.std;
+  else if(mat.shader===1) prog=instN?MP.freI:MP.fre;
+  else if(mat.shader===2) prog=instN?MP.plaI:MP.pla;
+  else{ imported=mat.shader-3; prog=matImpProg(imported,!!instN); }
   if(!prog){ gl.bindFramebuffer(gl.FRAMEBUFFER,null); return; }
   gl.useProgram(prog);
   gl.uniformMatrix4fv(U(prog,'u_mvp'),false,mvp);
@@ -14187,7 +14534,11 @@ function renderScene3D(i,nd,t,ins,T){
   gl.enable(gl.DEPTH_TEST);
   gl.depthMask(true);
   gl.disable(gl.BLEND);
-  gl.drawElements(neViewMode===1?gl.LINES:gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0);
+  if(instN){
+    bindInstanceAttribs();
+    gl.drawElementsInstanced(neViewMode===1?gl.LINES:gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0,instN);
+    unbindInstanceAttribs();
+  }else gl.drawElements(neViewMode===1?gl.LINES:gl.TRIANGLES,geo.n,gl.UNSIGNED_INT,0);
   gl.disable(gl.DEPTH_TEST);
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);
 }
@@ -14250,7 +14601,8 @@ function buildNodeEd(){
    '<option value="glass">Glass Orb</option>'+
    '<option value="noise">Noise Deformed</option>'+
    '<option value="clay">Studio Clay</option>'+
-   '<option value="sdfchain">SDF Chain</option></select>'+
+   '<option value="sdfchain">SDF Chain</option>'+
+   '<option value="nested">Nested Cloner (cloner in cloner)</option></select>'+
    '<button id="neGroup" class="nbtn" title="Group selected into subnetwork (Ctrl+G)">Group</button>'+
    '<button id="neAdd" class="nbtn" title="Add node (double-click canvas)">+ Node</button>'+
    '<button id="neZout" class="nbtn" title="Zoom out">&minus;</button>'+
@@ -14372,6 +14724,12 @@ function nodeTitle(i,nd){
     return sv===0?('Source \u00B7 '+srcName(followSrc)):('Source \u00B7 '+srcName(sv-1));
   }
   if(nd.type==='lfo') return 'LFO '+MOD_LETTERS[nd.mod];
+  if(nd.type==='clonernode'){
+    const m=['Grid','Radial','Linear','Honeycomb','Spline','Object']
+      [Math.round(eff(nodeParamId(i,nd.id,'mode'))*5)];
+    const d=_dataOf[i]&&_dataOf[i][nd.id];
+    return 'Cloner \u00B7 '+m+(d&&d.cloneCount?' \u00B7 '+d.cloneCount:'');
+  }
   return def.label;
 }
 function drawNodes(){
@@ -14775,6 +15133,15 @@ const NE_TEMPLATES={
     ['sdfrender',780,120,{}],['bloom',1010,120,{thr:0.35,str:0.35}]],
    wires:[[0,0,1,0],[1,0,7,0],[2,0,7,1],[3,0,4,0],[4,0,7,4],
           [5,0,7,5],[6,0,7,6],[7,0,8,0]],out:8},
+  nested:{nodes:[
+    ['mesh3d',40,120,{mesh:10/12,scale:0.3,spin:0.1}],
+    ['clonernode',300,120,{mode:1/5,cntX:2/11,spacing:0.2,radius:0.16,scale:0.36,hueVar:0.35}],
+    ['clonernode',560,120,{mode:0,cntX:2/11,cntY:2/11,cntZ:0,spacing:0.72,scale:0.5,formulaAmt:0.18,hueVar:0.5}],
+    ['material3d',300,360,{shading:2/6,metal:0.65,rough:0.26,iri:0.8,hue:0.55,sat:0.85,bright:0.5,emis:0.12}],
+    ['light3d',560,360,{}],['env3d',560,520,{}],['camera3d',820,520,{dist:0.55,auto:0.25}],
+    ['scene3d',860,120,{}],['bloom',1090,120,{thr:0.4,str:0.3}]],
+   wires:[[0,0,1,0],[1,0,2,0],[2,0,7,0],[3,0,7,1],[4,0,7,3],
+          [5,0,7,4],[6,0,7,5],[7,0,8,0]],out:8},
 };
 function neInsertTemplate(name){
   const tpl=NE_TEMPLATES[name]; if(!tpl) return;
