@@ -1551,7 +1551,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.69';
+const APP_VERSION='1.9.70';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -1784,7 +1784,12 @@ function numLayers(){ return Math.min(MAX_LAYERS, Math.max(1, S.numLayers||4)); 
 const LAYER_SRC   = ['Tunnel','Flow Field','Nebula','Plugin','Cloner 3D'];
 const BLENDS      = ['Normal','Add','Screen','Multiply','Overlay','Difference','Darken','Lighten','Color Dodge','Color Burn','Hard Light','Soft Light','Exclusion','Subtract','Hue','Saturation','Color','Luminosity','B&W','Luma Key'];
 /* Cloner 3D option lists (shared by param defs and UI builders) */
-const CL_MODES=['Grid','Radial','Linear'];
+const CL_MODES=['Grid','Radial','Linear','Honeycomb','Spline','Object'];
+const CL_SPLINES=['Helix','Wave','Circle','Knot'];
+const CL_OBJECTS=['Sphere','Box','Torus'];
+const CL_FIELDS=['Noise','Gradient','Checker','Rings','Waves'];
+const CL_NOISES=['Value','FBM','Ridged','Cellular'];
+const CL_CAP=20000;
 const CL_MESHES=['Icosahedron','Torus Knot','Box','Tetra','Torus','Cone','Cylinder','Capsule','Helix','Star','Gem','Diamond','Flower','Particles'];
 const CL_FALLS=['Infinite','Linear','Sphere','Box'];
 const CL_SND=['Bass','Mid','High','Beat'];
@@ -1819,7 +1824,7 @@ for(let i=0;i<MAX_LAYERS;i++){
 for(let i=0;i<MAX_LAYERS;i++){
   const c='L'+i+'.cl', LB=LAYER_NAMES[i]+' ';
   /* cloner mode */
-  defParam(c+'Mode',LB+'Cloner Mode',0, clDiscMap(3), clDiscFmt(CL_MODES));
+  defParam(c+'Mode',LB+'Cloner Mode',0, clDiscMap(6), clDiscFmt(CL_MODES));
   defParam(c+'CntX',LB+'Count X',5/11, clIntMap(1,12), clIntFmt(1,12));
   defParam(c+'CntY',LB+'Count Y',5/11, clIntMap(1,12), clIntFmt(1,12));
   defParam(c+'CntZ',LB+'Count Z',0,    clIntMap(1,12), clIntFmt(1,12));
@@ -1933,6 +1938,105 @@ for(let i=0;i<MAX_LAYERS;i++){
   defParam(c+'PtColA',LB+'Color A',0.55, v=>v, v=>Math.round(v*360)+'\u00B0');
   defParam(c+'PtColB',LB+'Color B',0.85, v=>v, v=>Math.round(v*360)+'\u00B0');
   defParam(c+'PtBurst',LB+'Audio Burst',0.4, v=>v*3, v=>(v*3).toFixed(2));
+  /* ---- v1.9.70 cloner-in-cloner + modes + effector stack ---- */
+  defParam(c+'HCntX',LB+'Honey Count X',7/15, clIntMap(1,16), clIntFmt(1,16));
+  defParam(c+'HCntY',LB+'Honey Count Y',5/15, clIntMap(1,16), clIntFmt(1,16));
+  defParam(c+'HSp',LB+'Honey Spacing',0.3, v=>0.2+v*2.8, v=>(0.2+v*2.8).toFixed(2));
+  defParam(c+'SpCnt',LB+'Spline Count',46/254, clIntMap(2,256), clIntFmt(2,256));
+  defParam(c+'SpKind',LB+'Spline Shape',0, clDiscMap(4), clDiscFmt(CL_SPLINES));
+  defParam(c+'SpRad',LB+'Spline Radius',0.35, v=>0.3+v*5.7, v=>(0.3+v*5.7).toFixed(2));
+  defParam(c+'SpH',LB+'Spline Height',0.4, v=>v*8, v=>(v*8).toFixed(1));
+  defParam(c+'SpTurn',LB+'Spline Turns',0.3, v=>0.25+v*7.75, v=>(0.25+v*7.75).toFixed(2));
+  defParam(c+'SpAlign',LB+'Spline Align',1, v=>v, clTglFmt);
+  defParam(c+'ObCnt',LB+'Object Count',120/1022, clIntMap(2,1024), clIntFmt(2,1024));
+  defParam(c+'ObKind',LB+'Object Shape',0, clDiscMap(3), clDiscFmt(CL_OBJECTS));
+  defParam(c+'ObRad',LB+'Object Radius',0.35, v=>0.3+v*5.7, v=>(0.3+v*5.7).toFixed(2));
+  defParam(c+'ObAlign',LB+'Object Align',1, v=>v, clTglFmt);
+  /* inner cloner */
+  defParam(c+'InOn',LB+'Inner On',0, v=>v, clTglFmt);
+  defParam(c+'InMode',LB+'Inner Mode',1/3, clDiscMap(4), clDiscFmt(['Grid','Radial','Linear','Honeycomb']));
+  defParam(c+'InCntX',LB+'Inner Count X',2/11, clIntMap(1,12), clIntFmt(1,12));
+  defParam(c+'InCntY',LB+'Inner Count Y',2/11, clIntMap(1,12), clIntFmt(1,12));
+  defParam(c+'InCntZ',LB+'Inner Count Z',0, clIntMap(1,12), clIntFmt(1,12));
+  defParam(c+'InSp',LB+'Inner Spacing',0.16, v=>0.05+v*1.95, v=>(0.05+v*1.95).toFixed(2));
+  defParam(c+'InRad',LB+'Inner Radius',0.16, v=>0.1+v*2.9, v=>(0.1+v*2.9).toFixed(2));
+  defParam(c+'InArc',LB+'Inner Arc',1, v=>v*360, v=>Math.round(v*360)+'\u00B0');
+  defParam(c+'InScl',LB+'Inner Scale',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  defParam(c+'InRx',LB+'Inner Rot X',0.5, v=>(v-0.5)*360, v=>Math.round((v-0.5)*360)+'\u00B0');
+  defParam(c+'InRy',LB+'Inner Rot Y',0.5, v=>(v-0.5)*360, v=>Math.round((v-0.5)*360)+'\u00B0');
+  defParam(c+'InRz',LB+'Inner Rot Z',0.5, v=>(v-0.5)*360, v=>Math.round((v-0.5)*360)+'\u00B0');
+  defParam(c+'InRndP',LB+'Inner Rnd Pos',0, v=>v*1.5, v=>(v*1.5).toFixed(2));
+  defParam(c+'InRndR',LB+'Inner Rnd Rot',0.25, v=>v*360, v=>Math.round(v*360)+'\u00B0');
+  defParam(c+'InSeed',LB+'Inner Seed',3/99, clIntMap(0,99), clIntFmt(0,99));
+  defParam(c+'Scope',LB+'Effector Scope',0, clDiscMap(2), clDiscFmt(['Grouped','Per-Clone']));
+  /* random animated */
+  defParam(c+'RAnim',LB+'Random Animated',0, v=>v, clTglFmt);
+  defParam(c+'RAnimSpd',LB+'Random Anim Speed',0.25, v=>v*3, v=>(v*3).toFixed(2));
+  defParam(c+'RStr',LB+'Random Strength',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  /* formula */
+  defParam(c+'FOn',LB+'Formula On',0, v=>v, clTglFmt);
+  defParam(c+'FStr',LB+'Formula Strength',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  defParam(c+'FPx',LB+'Formula Pos X',0.5, v=>(v-0.5)*3, v=>((v-0.5)*3).toFixed(2));
+  defParam(c+'FPy',LB+'Formula Pos Y',0.75, v=>(v-0.5)*3, v=>((v-0.5)*3).toFixed(2));
+  defParam(c+'FPz',LB+'Formula Pos Z',0.5, v=>(v-0.5)*3, v=>((v-0.5)*3).toFixed(2));
+  defParam(c+'FRot',LB+'Formula Rot',0, v=>v*360, v=>Math.round(v*360)+'\u00B0');
+  defParam(c+'FScl',LB+'Formula Scale',0);
+  defParam(c+'FFreq',LB+'Formula Freq',0.3, v=>0.1+v*9.9, v=>(0.1+v*9.9).toFixed(1));
+  defParam(c+'FSpd',LB+'Formula Speed',0.25, v=>v*4, v=>(v*4).toFixed(2));
+  defParam(c+'FPhase',LB+'Formula Phase',0, v=>v*6.2832, v=>Math.round(v*360)+'\u00B0');
+  defParam(c+'FShape',LB+'Formula Shape',0, clDiscMap(4), clDiscFmt(['Sine','Triangle','Saw','Square']));
+  defParam(c+'FAxis',LB+'Formula Source',0, clDiscMap(4), clDiscFmt(['Index','X','Y','Z']));
+  /* step */
+  defParam(c+'StOn',LB+'Step On',0, v=>v, clTglFmt);
+  defParam(c+'StStr',LB+'Step Strength',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  defParam(c+'StPx',LB+'Step Pos X',0.5, v=>(v-0.5)*4, v=>((v-0.5)*4).toFixed(2));
+  defParam(c+'StPy',LB+'Step Pos Y',0.7, v=>(v-0.5)*4, v=>((v-0.5)*4).toFixed(2));
+  defParam(c+'StPz',LB+'Step Pos Z',0.5, v=>(v-0.5)*4, v=>((v-0.5)*4).toFixed(2));
+  defParam(c+'StRot',LB+'Step Rot',0.25, v=>v*720, v=>Math.round(v*720)+'\u00B0');
+  defParam(c+'StScl',LB+'Step Scale',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  defParam(c+'StN',LB+'Steps',7/31, clIntMap(1,32), clIntFmt(1,32));
+  /* push apart (radial approximation) */
+  defParam(c+'PuOn',LB+'Push On',0, v=>v, clTglFmt);
+  defParam(c+'PuStr',LB+'Push Strength',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  defParam(c+'PuAmt',LB+'Push Amount',0.35, v=>v*3, v=>(v*3).toFixed(2));
+  defParam(c+'PuScl',LB+'Push Scale',0);
+  /* target */
+  defParam(c+'TgOn',LB+'Target On',0, v=>v, clTglFmt);
+  defParam(c+'TgStr',LB+'Target Strength',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  defParam(c+'TgX',LB+'Target X',0.5, v=>(v-0.5)*12, v=>((v-0.5)*12).toFixed(1));
+  defParam(c+'TgY',LB+'Target Y',0.62, v=>(v-0.5)*12, v=>((v-0.5)*12).toFixed(1));
+  defParam(c+'TgZ',LB+'Target Z',0.5, v=>(v-0.5)*12, v=>((v-0.5)*12).toFixed(1));
+  /* time */
+  defParam(c+'TmOn',LB+'Time On',0, v=>v, clTglFmt);
+  defParam(c+'TmAmt',LB+'Time Offset',0.3, v=>v*4, v=>(v*4).toFixed(2)+'s');
+  defParam(c+'TmAxis',LB+'Time Source',0, clDiscMap(4), clDiscFmt(['Index','X','Y','Z']));
+  /* shader parent field */
+  defParam(c+'ShField',LB+'Field Source',0, clDiscMap(5), clDiscFmt(CL_FIELDS));
+  defParam(c+'ShNoise',LB+'Noise Type',0, clDiscMap(4), clDiscFmt(CL_NOISES));
+  defParam(c+'ShStr',LB+'Shader Strength',0.5, v=>v*2, v=>(v*2).toFixed(2));
+  defParam(c+'ShPx',LB+'Field Pos X',0.5, v=>(v-0.5)*3, v=>((v-0.5)*3).toFixed(2));
+  defParam(c+'ShPy',LB+'Field Pos Y',0.5, v=>(v-0.5)*3, v=>((v-0.5)*3).toFixed(2));
+  defParam(c+'ShPz',LB+'Field Pos Z',0.5, v=>(v-0.5)*3, v=>((v-0.5)*3).toFixed(2));
+  defParam(c+'ShRot',LB+'Field Rot',0, v=>v*360, v=>Math.round(v*360)+'\u00B0');
+  defParam(c+'ShScl',LB+'Field Scale Amt',0);
+  defParam(c+'ShHue',LB+'Field Hue Shift',0, v=>v*0.5, v=>Math.round(v*180)+'\u00B0');
+  defParam(c+'ShVis',LB+'Field Visibility',0);
+  defParam(c+'ShCon',LB+'Field Contrast',1/3, v=>v*3, v=>(v*3).toFixed(2));
+  defParam(c+'ShMin',LB+'Field Remap Min',0);
+  defParam(c+'ShMax',LB+'Field Remap Max',1);
+  defParam(c+'PaX',LB+'Parent Pos X',0.5, v=>(v-0.5)*10, v=>((v-0.5)*10).toFixed(1));
+  defParam(c+'PaY',LB+'Parent Pos Y',0.5, v=>(v-0.5)*10, v=>((v-0.5)*10).toFixed(1));
+  defParam(c+'PaZ',LB+'Parent Pos Z',0.5, v=>(v-0.5)*10, v=>((v-0.5)*10).toFixed(1));
+  defParam(c+'PaRx',LB+'Parent Rot X',0.5, v=>(v-0.5)*360, v=>Math.round((v-0.5)*360)+'\u00B0');
+  defParam(c+'PaRy',LB+'Parent Rot Y',0.5, v=>(v-0.5)*360, v=>Math.round((v-0.5)*360)+'\u00B0');
+  defParam(c+'PaRz',LB+'Parent Rot Z',0.5, v=>(v-0.5)*360, v=>Math.round((v-0.5)*360)+'\u00B0');
+  defParam(c+'PaScl',LB+'Parent Scale',0.286, v=>0.2+v*2.8, v=>(0.2+v*2.8).toFixed(2));
+  /* per-effector falloff (Infinite default = unchanged until dialed) */
+  for(const [px,nm] of [['F','Formula'],['St','Step'],['Pu','Push'],['Tg','Target'],['R','Random'],['Sh','Shader'],['Snd','Sound']]){
+    defParam(c+px+'Fall',LB+nm+' Falloff',0, clDiscMap(4), clDiscFmt(CL_FALLS));
+    defParam(c+px+'FallSize',LB+nm+' Fall Size',0.29, v=>0.2+v*9.8, v=>(0.2+v*9.8).toFixed(1));
+    defParam(c+px+'FallInv',LB+nm+' Fall Invert',0, v=>v, clTglFmt);
+  }
   /* ---- shaper modulators A-F (v1.2): depth/rate/phase/bipolar are real
      params (MIDI-learnable, macro-assignable); curve+sync+targets live in S.mods ---- */
   for(let m=0;m<6;m++){
@@ -1946,9 +2050,15 @@ for(let i=0;i<MAX_LAYERS;i++){
 /* discrete option counts, so discVal() works even before the UI is built */
 for(let i=0;i<MAX_LAYERS;i++){
   const c='L'+i+'.cl';
-  PARAMS[c+'Mode'].nopts=3; PARAMS[c+'Plane'].nopts=3;
+  PARAMS[c+'Mode'].nopts=6; PARAMS[c+'Plane'].nopts=3;
   PARAMS[c+'Mesh'].nopts=14; PARAMS[c+'PFall'].nopts=4; PARAMS[c+'SndSrc'].nopts=4;
   PARAMS[c+'Mat'].nopts=2; PARAMS[c+'PtShape'].nopts=3;
+  PARAMS[c+'SpKind'].nopts=4; PARAMS[c+'ObKind'].nopts=3;
+  PARAMS[c+'InMode'].nopts=4; PARAMS[c+'Scope'].nopts=2;
+  PARAMS[c+'FShape'].nopts=4; PARAMS[c+'FAxis'].nopts=4;
+  PARAMS[c+'TmAxis'].nopts=4; PARAMS[c+'ShField'].nopts=5;
+  PARAMS[c+'ShNoise'].nopts=4;
+  for(const px of ['F','St','Pu','Tg','R','Sh','Snd']) PARAMS[c+px+'Fall'].nopts=4;
 }
 defParam('P.trails','FB Trails',    0.55);
 defParam('P.zoom',  'FB Zoom',      1/3, v=>0.9+v*0.3,      v=>(0.9+v*0.3).toFixed(3)+'x');
@@ -2107,11 +2217,26 @@ function validClips(c){
   }
   return c;
 }
+/* v1.9.70: cloner Mode grew 3 -> 6 options. Old normalized values
+   0/.5/1 (Grid/Radial/Linear) convert to 0/.2/.4 so saved looks keep
+   their mode. Marker clModeV prevents double conversion. */
+function migrateClonerModes(holder){
+  if(!holder||holder.clModeV>=2) return;
+  const params=holder.params||{};
+  for(let i=0;i<MAX_LAYERS;i++){
+    const id='L'+i+'.clMode';
+    if(typeof params[id]==='number'){
+      const old=Math.min(2,Math.max(0,Math.round(params[id]*2)));
+      params[id]=old/5;
+    }
+  }
+  holder.clModeV=2;
+}
 function defaultState(){
   const params={};
   for(const id in PARAMS) params[id]=PARAMS[id].def;
   return {
-    v:1, quality:'auto', selLayer:0, sel:{kind:'layer', i:0}, graphs:null,
+    v:1, clModeV:2, quality:'auto', selLayer:0, sel:{kind:'layer', i:0}, graphs:null,
     numLayers:4, groups:[], clipSel:[],
     layers:[
       {src:0, blend:0, bypass:false, solo:false, ejected:false},
@@ -2148,7 +2273,7 @@ try{
     try{ localStorage.removeItem(LS_STATE); localStorage.removeItem(LS_MIDI); localStorage.removeItem(LS_KEYS); }catch(e){}
   }
   const raw = localStorage.getItem(LS_STATE);
-  if(raw){ const s=JSON.parse(raw); if(s && s.v===1) S=Object.assign(defaultState(), s); }
+  if(raw){ const s=JSON.parse(raw); if(s && s.v===1){ migrateClonerModes(s); S=Object.assign(defaultState(), s); } }
   /* ensureFxChains() runs in init() — it is defined in a later script block */
   const mraw = localStorage.getItem(LS_MIDI);
   if(mraw){ const m=JSON.parse(mraw); if(Array.isArray(m)) S.midi=m; }
@@ -2425,6 +2550,7 @@ function histApply(json, fromSync){
     const oldImports=JSON.stringify(S.imports||[]);
     const oldQ=qScaleIdx;
     for(const k of Object.keys(S)) delete S[k];
+    migrateClonerModes(parsed);
     Object.assign(S,parsed);
     S.videos=vids;
     applyMediaManifest(parsed.mediaList);
@@ -4046,6 +4172,9 @@ layout(location=1) in vec3 a_nor;
 layout(location=2) in vec3 a_inst;
 layout(location=3) in float a_rnd;
 layout(location=4) in vec4 a_flw;
+layout(location=5) in vec4 a_outer; /* xyz outer-group pos, w outer index */
+layout(location=6) in vec4 a_meta;  /* inner idx, total, outer count, inner count */
+layout(location=7) in vec4 a_brot;  /* base rotation xyz, inner scale w */
 uniform mat4 u_vp;
 uniform vec3 u_camPos;
 uniform vec3 u_camR,u_camU;
@@ -4065,6 +4194,24 @@ uniform float u_hueR,u_sat,u_instScale;
 uniform float u_flower,u_bloomAng;
 uniform float u_particle;
 uniform float u_ptLife,u_ptSpd,u_ptTurb,u_ptSize,u_ptDrag,u_ptColA,u_ptColB,u_ptBurst;
+uniform float u_scope; /* 0 grouped, 1 per-clone */
+uniform float u_rStr,u_rAnim,u_rAnimSpd;
+uniform float u_fOn,u_fStr,u_fRot,u_fScl,u_fFreq,u_fSpd,u_fPhase;
+uniform vec3 u_fPos;
+uniform int u_fShape,u_fAxis;
+uniform float u_stOn,u_stStr,u_stRot,u_stScl,u_stN;
+uniform vec3 u_stPos;
+uniform float u_puOn,u_puStr,u_puAmt,u_puScl;
+uniform float u_tgOn,u_tgStr;
+uniform vec3 u_tgPos;
+uniform float u_tmOn,u_tmAmt;
+uniform int u_tmAxis;
+uniform int u_shField,u_shNoise;
+uniform float u_shStr,u_shRot,u_shScl,u_shHue,u_shVis,u_shCon,u_shMin,u_shMax;
+uniform vec3 u_shPos,u_paPos,u_paRot;
+uniform float u_paScl;
+/* per-effector falloff: shape,size,invert packed per effector */
+uniform vec3 u_fallF,u_fallSt,u_fallPu,u_fallTg,u_fallR,u_fallSh,u_fallSnd;
 out vec3 v_col;
 out vec3 v_nor;
 flat out vec3 v_norF;
@@ -4098,6 +4245,25 @@ float falloff(vec3 ip,float t){
   float f=clamp(1.0-d/max(u_fallSize,0.001),0.0,1.0);
   f=f*f*(3.0-2.0*f);
   return mix(f,1.0-f,u_fallInv);
+}
+float fallG(vec3 cfg,vec3 ip,float t){
+  int shape=int(cfg.x+0.5);
+  if(shape==0) return 1.0;
+  vec3 c=vec3(sin(t*u_fallSpd)*2.2,cos(t*u_fallSpd*0.77)*1.6,sin(t*u_fallSpd*0.53+1.7)*2.2);
+  float d;
+  if(shape==1) d=abs(ip.x-c.x);
+  else if(shape==2) d=length(ip-c);
+  else d=max(max(abs(ip.x-c.x),abs(ip.y-c.y)),abs(ip.z-c.z));
+  float f=clamp(1.0-d/max(cfg.y,0.001),0.0,1.0);
+  f=f*f*(3.0-2.0*f);
+  return mix(f,1.0-f,cfg.z);
+}
+float noiseT(vec3 p,int kind){
+  if(kind==0) return vn3(p);
+  if(kind==1) return vn3(p)*0.55+vn3(p*2.13)*0.3+vn3(p*4.41)*0.15;
+  if(kind==2) return 1.0-abs(2.0*vn3(p)-1.0);
+  vec3 cell=floor(p);
+  return h31(cell); /* cellular-ish: per-cell hash value */
 }
 mat3 euler(vec3 r){
   float cx=cos(r.x),sx=sin(r.x),cy=cos(r.y),sy=sin(r.y),cz=cos(r.z),sz=sin(r.z);
@@ -4145,39 +4311,115 @@ void main(){
     bp=a_flw.xyz+rel*ca+cross(ax,rel)*sa+ax*dot(ax,rel)*(1.0-ca);
     bn=bn*ca+cross(ax,bn)*sa+ax*dot(ax,bn)*(1.0-ca);
   }
+  /* grouped scope samples effectors at the outer-group position so a
+     nested cluster moves as one; per-clone samples at each leaf */
+  vec3 samplePos=(u_scope<0.5)?a_outer.xyz:a_inst;
+  float oi=a_outer.w, ii=a_meta.x;
+  float idxNorm=(u_scope<0.5)
+    ? oi/max(a_meta.z-1.0,1.0)
+    : (oi*a_meta.w+ii)/max(a_meta.y-1.0,1.0);
+  float tmSrc=idxNorm;
+  if(u_tmAxis==1) tmSrc=clamp((samplePos.x+3.0)/6.0,0.0,1.0);
+  else if(u_tmAxis==2) tmSrc=clamp((samplePos.y+3.0)/6.0,0.0,1.0);
+  else if(u_tmAxis==3) tmSrc=clamp((samplePos.z+3.0)/6.0,0.0,1.0);
+  float tOff=u_tmOn*u_tmAmt*tmSrc;
+  float te=u_time-tOff;
   /* Delay = per-instance time lag on the Plain effector target */
-  float tl=u_time-a_rnd*u_dMax*u_dOn;
-  float f=falloff(a_inst,tl)*u_pOn*u_pStr;
+  float tl=te-a_rnd*u_dMax*u_dOn;
+  float f=falloff(samplePos,tl)*u_pOn*u_pStr;
   vec3 off=u_pPos*f*u_pPosOn;
   vec3 rot=u_pRot*f*u_pRotOn;
   vec3 scl=vec3(1.0)+(u_pScl-vec3(1.0))*f*u_pSclOn;
-  /* Random effector (seeded per instance) */
-  vec3 r1=vec3(h31(vec3(a_rnd*91.7,u_seed,u_seed*0.37)),
-               h31(vec3(u_seed*1.3,a_rnd*57.3,7.7)),
-               h31(vec3(3.1,u_seed*2.9,a_rnd*113.1)));
-  vec3 r2=vec3(h31(vec3(a_rnd*31.7,u_seed*3.1,9.2)),
-               h31(vec3(u_seed*7.7,a_rnd*77.7,1.3)),
-               h31(vec3(5.9,u_seed*1.7,a_rnd*43.7)));
-  off+=(r1-0.5)*2.0*u_rPos*u_rOn;
-  rot+=(r2-0.5)*2.0*u_rRot*u_rOn;
-  scl*=vec3(1.0)+(r1-0.5)*2.0*u_rScl*u_rOn;
-  /* Shader effector: animated 3D noise field */
-  float n=vn3(a_inst*u_nScale+vec3(0.0,u_time*u_nSpd,u_time*u_nSpd*0.6));
-  off+=(n-0.5)*u_nAmt*u_sOn;
-  scl*=1.0+(n-0.5)*u_nSclAmt*u_sOn;
+  vec3 grot=rot; vec3 gscl=scl; /* grouped rigid part */
+  /* Random effector (seeded per instance, optional animated seed drift) */
+  float seedEff=u_seed+u_rAnim*te*u_rAnimSpd*7.0;
+  float rw=u_rOn*u_rStr*fallG(u_fallR,samplePos,te);
+  vec3 r1=vec3(h31(vec3(a_rnd*91.7,seedEff,seedEff*0.37)),
+               h31(vec3(seedEff*1.3,a_rnd*57.3,7.7)),
+               h31(vec3(3.1,seedEff*2.9,a_rnd*113.1)));
+  vec3 r2=vec3(h31(vec3(a_rnd*31.7,seedEff*3.1,9.2)),
+               h31(vec3(seedEff*7.7,a_rnd*77.7,1.3)),
+               h31(vec3(5.9,seedEff*1.7,a_rnd*43.7)));
+  off+=(r1-0.5)*2.0*u_rPos*rw;
+  rot+=(r2-0.5)*2.0*u_rRot*rw;
+  scl*=vec3(1.0)+(r1-0.5)*2.0*u_rScl*rw;
+  /* Formula effector: wave by index or position */
+  float fSrc=idxNorm*6.28318;
+  if(u_fAxis==1) fSrc=samplePos.x;
+  else if(u_fAxis==2) fSrc=samplePos.y;
+  else if(u_fAxis==3) fSrc=samplePos.z;
+  float fPh=fSrc*u_fFreq+te*u_fSpd+u_fPhase;
+  float fW;
+  if(u_fShape==0) fW=sin(fPh);
+  else if(u_fShape==1) fW=2.0*abs(2.0*fract(fPh/6.28318)-1.0)-1.0;
+  else if(u_fShape==2) fW=2.0*fract(fPh/6.28318)-1.0;
+  else fW=sign(sin(fPh));
+  fW*=u_fOn*u_fStr*fallG(u_fallF,samplePos,te);
+  off+=u_fPos*fW;
+  rot.y+=u_fRot*fW; grot.y+=u_fRot*fW;
+  scl*=1.0+u_fScl*fW; gscl*=1.0+u_fScl*fW;
+  /* Step effector: stepped ramp across clone index */
+  float stQ=clamp(floor(idxNorm*u_stN)/max(u_stN-1.0,1.0),0.0,1.0);
+  float stW=stQ*u_stOn*u_stStr*fallG(u_fallSt,samplePos,te);
+  off+=u_stPos*stW;
+  rot.y+=u_stRot*stW;
+  scl*=1.0+(u_stScl-1.0)*stW;
+  /* Push Apart: radial approximation from scene center (not pairwise) */
+  float puLen=length(samplePos);
+  vec3 puDir=puLen>0.001?samplePos/puLen:vec3(0.0,1.0,0.0);
+  float puW=u_puOn*u_puStr*u_puAmt*fallG(u_fallPu,samplePos,te);
+  off+=puDir*puW;
+  scl*=1.0+u_puScl*puW;
+  /* Shader effector via parent structure: field sampled in parent space */
+  vec3 pp=euler(-u_paRot)*(samplePos-u_paPos)/max(u_paScl,0.001);
+  float fv;
+  if(u_shField==0) fv=noiseT(pp*u_nScale+vec3(0.0,te*u_nSpd,te*u_nSpd*0.6),u_shNoise);
+  else if(u_shField==1) fv=clamp(pp.x*0.22+0.5,0.0,1.0);
+  else if(u_shField==2){
+    vec3 cell=floor(pp*u_nScale*2.0);
+    fv=mod(cell.x+cell.y+cell.z,2.0);
+  }
+  else if(u_shField==3) fv=0.5+0.5*sin(length(pp)*u_nScale*6.28318-te*u_nSpd*3.0);
+  else fv=0.5+0.5*sin((pp.x+pp.y)*u_nScale*6.28318+te*u_nSpd*3.0);
+  fv=clamp((fv-u_shMin)/max(u_shMax-u_shMin,0.001),0.0,1.0);
+  fv=clamp((fv-0.5)*u_shCon+0.5,0.0,1.0);
+  float fc=(fv-0.5)*fallG(u_fallSh,samplePos,te);
+  float hueOff=0.0;
+  off+=fc*u_nAmt*u_sOn;
+  scl*=1.0+fc*u_nSclAmt*u_sOn;
+  off+=u_shPos*fc*u_shStr*u_sOn;
+  rot.y+=u_shRot*fc*u_shStr*u_sOn; grot.y+=u_shRot*fc*u_shStr*u_sOn;
+  scl*=1.0+u_shScl*fc*u_shStr*u_sOn; gscl*=1.0+u_shScl*fc*u_shStr*u_sOn;
+  hueOff+=u_shHue*fc*u_shStr*u_sOn;
+  scl*=clamp(1.0-u_shVis*u_shStr*u_sOn*(1.0-fv),0.0,1.0);
   /* Sound effector: scale punch + lift from the audio buses */
   float bus=u_sndSrc==0?u_audioBass:(u_sndSrc==1?u_audioMid:(u_sndSrc==2?u_audioHigh:u_beat));
-  scl*=1.0+bus*u_sndGain*u_sndOn;
-  off.y+=bus*u_sndLift*u_sndOn;
-  /* compose instance transform */
+  float sndW=bus*u_sndOn*fallG(u_fallSnd,samplePos,te);
+  scl*=1.0+sndW*u_sndGain;
+  off.y+=sndW*u_sndLift;
+  /* Target effector: aim clones at a point (rotation only) */
+  vec3 tgDir=u_tgPos-a_inst;
+  float tgLen=length(tgDir);
+  if(tgLen>0.001){
+    tgDir/=tgLen;
+    float tgW=clamp(u_tgOn*u_tgStr*fallG(u_fallTg,samplePos,te),0.0,1.0);
+    rot.x+=(-asin(clamp(tgDir.y,-1.0,1.0)))*tgW;
+    rot.y+=atan(tgDir.x,tgDir.z)*tgW;
+  }
+  /* compose instance transform; grouped scope rotates/scales the inner
+     offset rigidly around the outer-group origin */
+  rot+=a_brot.xyz;
+  scl*=a_brot.w;
   mat3 R=euler(rot);
   vec3 p=R*(bp*u_instScale*scl);
-  vec3 world=a_inst+off+p;
+  vec3 base=a_inst;
+  if(u_scope<0.5) base=a_outer.xyz+euler(grot)*((a_inst-a_outer.xyz)*gscl);
+  vec3 world=base+off+p;
   vec3 N=R*bn;
   v_world=world;
   v_nor=N;
   v_norF=N;
-  v_col=hsv(vec3(fract(u_hue+a_rnd*u_hueR),u_sat,1.0));
+  v_col=hsv(vec3(fract(u_hue+a_rnd*u_hueR+hueOff),u_sat,1.0));
   gl_Position=u_vp*vec4(world,1.0);
 }
 `;
@@ -4383,62 +4625,197 @@ function m4mul(a,b){
 }
 
 /* ---- per-layer instance buffers ---- */
-const clonerDirty=[true,true,true,true];
+const clonerDirty=Array(MAX_LAYERS).fill(true);
 let clInstBuf=Array(MAX_LAYERS).fill(null), clInstRnd=Array(MAX_LAYERS).fill(null), clInstCount=Array(MAX_LAYERS).fill(0);
+let clInstOuter=Array(MAX_LAYERS).fill(null), clInstMeta=Array(MAX_LAYERS).fill(null);
+let clInstRot=Array(MAX_LAYERS).fill(null); const clInstCapped=Array(MAX_LAYERS).fill(false);
+const clCapWarned=Array(MAX_LAYERS).fill(false);
 function clv(i,n){
   const id='L'+i+'.cl'+n;
   return PARAMS[id].map(eff(id));
 }
+function clLayout(i,inner){
+  /* returns [{p:[x,y,z], r:[rx,ry,rz]}] for outer mode, or inner mode when inner=true */
+  const out=[];
+  const mode=inner?clv(i,'InMode'):clv(i,'Mode');
+  if(inner){
+    const sp=clv(i,'InSp');
+    if(mode===0){
+      const nx=clv(i,'InCntX'),ny=clv(i,'InCntY'),nz=clv(i,'InCntZ');
+      for(let ix=0;ix<nx;ix++)for(let iy=0;iy<ny;iy++)for(let iz=0;iz<nz;iz++)
+        out.push({p:[(ix-(nx-1)/2)*sp,(iy-(ny-1)/2)*sp,(iz-(nz-1)/2)*sp],r:[0,0,0]});
+    }else if(mode===1){
+      const n=Math.max(2,clv(i,'InCntX')*3),R=clv(i,'InRad'),arc=clv(i,'InArc')*Math.PI/180;
+      for(let k=0;k<n;k++){
+        const a=(arc>=6.28)?(k/n)*arc:(k/(n-1))*arc;
+        out.push({p:[Math.cos(a)*R,Math.sin(a)*R,0],r:[0,0,a]});
+      }
+    }else if(mode===2){
+      const n=Math.max(2,clv(i,'InCntX')*2);
+      for(let k=0;k<n;k++) out.push({p:[(k-(n-1)/2)*sp,0,0],r:[0,0,0]});
+    }else{
+      const nx=clv(i,'InCntX'),ny=clv(i,'InCntY');
+      for(let iy=0;iy<ny;iy++)for(let ix=0;ix<nx;ix++)
+        out.push({p:[(ix-(nx-1)/2)*sp+(iy%2?sp*0.5:0),(iy-(ny-1)/2)*sp*0.866,0],r:[0,0,0]});
+    }
+    return out;
+  }
+  if(mode===0){
+    const nx=clv(i,'CntX'),ny=clv(i,'CntY'),nz=clv(i,'CntZ');
+    const sx=clv(i,'SpX'),sy=clv(i,'SpY'),sz=clv(i,'SpZ');
+    for(let ix=0;ix<nx;ix++)for(let iy=0;iy<ny;iy++)for(let iz=0;iz<nz;iz++)
+      out.push({p:[(ix-(nx-1)/2)*sx,(iy-(ny-1)/2)*sy,(iz-(nz-1)/2)*sz],r:[0,0,0]});
+  }else if(mode===1){
+    const n=clv(i,'RCnt'),R=clv(i,'Rad'),arc=clv(i,'Arc')*Math.PI/180,pl=clv(i,'Plane');
+    for(let k=0;k<n;k++){
+      const a=(n<=1?0:(arc>=6.28?(k/n)*arc:(k/(n-1))*arc)), ca=Math.cos(a)*R, sa=Math.sin(a)*R;
+      if(pl===0) out.push({p:[ca,sa,0],r:[0,0,a]});
+      else if(pl===1) out.push({p:[ca,0,sa],r:[0,-a,0]});
+      else out.push({p:[0,ca,sa],r:[a,0,0]});
+    }
+  }else if(mode===2){
+    const n=clv(i,'LCnt'),sx=clv(i,'StpX'),sy=clv(i,'StpY'),sz=clv(i,'StpZ');
+    for(let k=0;k<n;k++) out.push({p:[(k-(n-1)/2)*sx,(k-(n-1)/2)*sy,(k-(n-1)/2)*sz],r:[0,0,0]});
+  }else if(mode===3){
+    const nx=clv(i,'HCntX'),ny=clv(i,'HCntY'),sp=clv(i,'HSp');
+    for(let iy=0;iy<ny;iy++)for(let ix=0;ix<nx;ix++)
+      out.push({p:[(ix-(nx-1)/2)*sp+(iy%2?sp*0.5:0),(iy-(ny-1)/2)*sp*0.866,0],r:[0,0,0]});
+  }else if(mode===4){
+    const n=clv(i,'SpCnt'),kind=clv(i,'SpKind'),R=clv(i,'SpRad'),H=clv(i,'SpH'),turns=clv(i,'SpTurn');
+    const align=clv(i,'SpAlign')>0.5;
+    const pt=u=>{
+      const a=u*turns*6.28318;
+      if(kind===0) return [Math.cos(a)*R,(u-0.5)*H,Math.sin(a)*R];
+      if(kind===1) return [(u-0.5)*R*2.4,Math.sin(a)*H*0.35,Math.cos(a*0.5)*R*0.4];
+      if(kind===2) return [Math.cos(u*6.28318)*R,Math.sin(u*6.28318)*R,0];
+      return [Math.sin(a)*R,Math.sin(a*2)*H*0.4,Math.cos(a*3)*R*0.7];
+    };
+    for(let k=0;k<n;k++){
+      const u=n<=1?0:k/(n-1), p=pt(u);
+      let r=[0,0,0];
+      if(align){
+        const q=pt(Math.min(1,u+0.01));
+        r=[0,Math.atan2(q[0]-p[0],q[2]-p[2]),0];
+      }
+      out.push({p:p,r:r});
+    }
+  }else{
+    const n=clv(i,'ObCnt'),kind=clv(i,'ObKind'),R=clv(i,'ObRad');
+    const align=clv(i,'ObAlign')>0.5;
+    let seed=Math.floor(clv(i,'Seed')*1000)+i*331+13;
+    const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
+    for(let k=0;k<n;k++){
+      let p;
+      if(kind===0){
+        const th=rnd()*6.28318,ph=Math.acos(clamp(rnd()*2-1,-1,1));
+        p=[R*Math.sin(ph)*Math.cos(th),R*Math.cos(ph),R*Math.sin(ph)*Math.sin(th)];
+      }else if(kind===1){
+        const f=Math.floor(rnd()*6),u=rnd()*2-1,v=rnd()*2-1;
+        p=[[R,u*R,v*R],[-R,u*R,v*R],[u*R,R,v*R],[u*R,-R,v*R],[u*R,v*R,R],[u*R,v*R,-R]][f];
+      }else{
+        const a=rnd()*6.28318,b=rnd()*6.28318,rr=R*0.45;
+        p=[(R+rr*Math.cos(b))*Math.cos(a),rr*Math.sin(b),(R+rr*Math.cos(b))*Math.sin(a)];
+      }
+      let r=[0,0,0];
+      if(align){ const l=Math.hypot(p[0],p[1],p[2])||1; r=[Math.asin(clamp(p[1]/l,-1,1)),Math.atan2(p[0],p[2]),0]; }
+      out.push({p:p,r:r});
+    }
+  }
+  return out;
+}
+function clRot3(p,r){
+  const cx=Math.cos(r[0]),sx=Math.sin(r[0]),cy=Math.cos(r[1]),sy=Math.sin(r[1]),cz=Math.cos(r[2]),sz=Math.sin(r[2]);
+  let x=p[0],y=p[1],z=p[2],t;
+  t=y*cx-z*sx; z=y*sx+z*cx; y=t;
+  t=x*cy+z*sy; z=-x*sy+z*cy; x=t;
+  t=x*cz-y*sz; y=x*sz+y*cz; x=t;
+  return [x,y,z];
+}
 function rebuildClonerInstances(i){
-  const mode=clv(i,'Mode'), meshIdx=clv(i,'Mesh'), positions=[];
-  const push=(x,y,z)=>positions.push(x,y,z);
+  const meshIdx=clv(i,'Mesh');
+  let leaves=[]; /* {p, outer:[x,y,z], oi, ii, ornd, rot:[rx,ry,rz], scl} */
+  let clOuterN=1, clInnerN=1;
+  let seed=Math.floor(clv(i,'Seed')*1000)+i*77+1;
+  const nextRnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646;};
   if(meshIdx===13){
-    /* ---- particles: emission shape replaces the cloner layout ---- */
+    /* particles: emission shape replaces layout; nesting disabled (hint in UI) */
     const n=clv(i,'PtN'), shape=clv(i,'PtShape');
     let pseed=Math.floor(clv(i,'Seed')*1000)+i*131+7;
     const rnd=()=>{pseed=(pseed*16807)%2147483647;return (pseed-1)/2147483646;};
     for(let k=0;k<n;k++){
-      if(shape===0) push((rnd()*2-1)*2.2,(rnd()*2-1)*2.2,(rnd()*2-1)*2.2);
+      let p;
+      if(shape===0) p=[(rnd()*2-1)*2.2,(rnd()*2-1)*2.2,(rnd()*2-1)*2.2];
       else if(shape===1){
         const th=rnd()*6.28318,ph=Math.acos(clamp(rnd()*2-1,-1,1)),r=2.2*Math.cbrt(rnd());
-        push(r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph),r*Math.sin(ph)*Math.sin(th));
+        p=[r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph),r*Math.sin(ph)*Math.sin(th)];
       }else{
         const a=rnd()*6.28318,r=2.6*Math.sqrt(rnd());
-        push(r*Math.cos(a),(rnd()*2-1)*0.3,r*Math.sin(a));
+        p=[r*Math.cos(a),(rnd()*2-1)*0.3,r*Math.sin(a)];
       }
-    }
-  }else if(mode===0){
-    const nx=clv(i,'CntX'),ny=clv(i,'CntY'),nz=clv(i,'CntZ');
-    const sx=clv(i,'SpX'),sy=clv(i,'SpY'),sz=clv(i,'SpZ');
-    for(let ix=0;ix<nx;ix++)for(let iy=0;iy<ny;iy++)for(let iz=0;iz<nz;iz++)
-      push((ix-(nx-1)/2)*sx,(iy-(ny-1)/2)*sy,(iz-(nz-1)/2)*sz);
-  }else if(mode===1){
-    const n=clv(i,'RCnt'),R=clv(i,'Rad'),arc=clv(i,'Arc')*Math.PI/180,pl=clv(i,'Plane');
-    for(let k=0;k<n;k++){
-      const a=(n<=1?0:(k/(n-1))*arc), ca=Math.cos(a)*R, sa=Math.sin(a)*R;
-      if(pl===0) push(ca,sa,0);
-      else if(pl===1) push(ca,0,sa);
-      else push(0,ca,sa);
+      leaves.push({p:p,outer:p,oi:k,ii:0,ornd:nextRnd(),rot:[0,0,0],scl:1}); clOuterN=n;
     }
   }else{
-    const n=clv(i,'LCnt'),sx=clv(i,'StpX'),sy=clv(i,'StpY'),sz=clv(i,'StpZ');
-    for(let k=0;k<n;k++) push((k-(n-1)/2)*sx,(k-(n-1)/2)*sy,(k-(n-1)/2)*sz);
+    const outer=clLayout(i,false); clOuterN=Math.max(1,outer.length);
+    const innerOn=clv(i,'InOn')>0.5;
+    const inner=innerOn?clLayout(i,true):null; clInnerN=inner?Math.max(1,inner.length):1;
+    const inScl=innerOn?clv(i,'InScl'):1;
+    const dg=Math.PI/180;
+    const inRot=[clv(i,'InRx')*dg,clv(i,'InRy')*dg,clv(i,'InRz')*dg];
+    const inRndP=clv(i,'InRndP'), inRndR=clv(i,'InRndR')*dg;
+    let iseed=Math.floor(clv(i,'InSeed')*1000)+i*197+5;
+    const irnd=()=>{iseed=(iseed*16807)%2147483647;return (iseed-1)/2147483646;};
+    outer.forEach((o,oi)=>{
+      const ornd=nextRnd();
+      if(!inner){
+        const om=clv(i,'Mode');
+        leaves.push({p:o.p,outer:o.p,oi:oi,ii:0,ornd:ornd,rot:(om===4||om===5)?o.r:[0,0,0],scl:1});
+      }else{
+        inner.forEach((inn,ii)=>{
+          let lp=clRot3([inn.p[0]*inScl,inn.p[1]*inScl,inn.p[2]*inScl],inRot);
+          lp=clRot3(lp,o.r);
+          const p=[o.p[0]+lp[0]+(irnd()-0.5)*inRndP,
+                   o.p[1]+lp[1]+(irnd()-0.5)*inRndP,
+                   o.p[2]+lp[2]+(irnd()-0.5)*inRndP];
+          const rot=[o.r[0]+inRot[0]+inn.r[0]+(irnd()-0.5)*inRndR,
+                     o.r[1]+inRot[1]+inn.r[1]+(irnd()-0.5)*inRndR,
+                     o.r[2]+inRot[2]+inn.r[2]+(irnd()-0.5)*inRndR];
+          leaves.push({p:p,outer:o.p,oi:oi,ii:ii,ornd:ornd,rot:rot,scl:inScl});
+        });
+      }
+    });
   }
-  const count=positions.length/3;
-  let seed=Math.floor(clv(i,'Seed')*1000)+i*77+1;
-  const rndArr=new Float32Array(count);
-  for(let k=0;k<count;k++){
-    seed=(seed*16807)%2147483647;
-    rndArr[k]=(seed-1)/2147483646;
+  let capped=false;
+  if(leaves.length>CL_CAP){ leaves=leaves.slice(0,CL_CAP); capped=true; }
+  if(capped&&!clCapWarned[i]){
+    clCapWarned[i]=true;
+    if(typeof toast==='function') toast('Cloner capped at '+CL_CAP.toLocaleString()+' clones — lower a count.');
   }
-  if(!clInstBuf[i]){ clInstBuf[i]=gl.createBuffer(); clInstRnd[i]=gl.createBuffer(); }
-  gl.bindBuffer(gl.ARRAY_BUFFER,clInstBuf[i]);
-  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(positions),gl.DYNAMIC_DRAW);
-  gl.bindBuffer(gl.ARRAY_BUFFER,clInstRnd[i]);
-  gl.bufferData(gl.ARRAY_BUFFER,rndArr,gl.STATIC_DRAW);
+  if(!capped) clCapWarned[i]=false;
+  const count=leaves.length;
+  const pos=new Float32Array(count*3), rndArr=new Float32Array(count);
+  const outerArr=new Float32Array(count*4), metaArr=new Float32Array(count*4);
+  const rotArr=new Float32Array(count*4);
+  leaves.forEach((L,k)=>{
+    pos.set(L.p,k*3);
+    rndArr[k]=L.ornd;
+    outerArr.set([L.outer[0],L.outer[1],L.outer[2],L.oi],k*4);
+    metaArr.set([L.ii,count,clOuterN,clInnerN],k*4);
+    rotArr.set([L.rot[0],L.rot[1],L.rot[2],L.scl],k*4);
+  });
+  if(!clInstBuf[i]){
+    clInstBuf[i]=gl.createBuffer(); clInstRnd[i]=gl.createBuffer();
+    clInstOuter[i]=gl.createBuffer(); clInstMeta[i]=gl.createBuffer();
+    clInstRot[i]=gl.createBuffer();
+  }
+  const up=(buf,arr)=>{ gl.bindBuffer(gl.ARRAY_BUFFER,buf); gl.bufferData(gl.ARRAY_BUFFER,arr,gl.DYNAMIC_DRAW); };
+  up(clInstBuf[i],pos); up(clInstRnd[i],rndArr);
+  up(clInstOuter[i],outerArr); up(clInstMeta[i],metaArr); up(clInstRot[i],rotArr);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
   clInstCount[i]=count;
+  clInstCapped[i]=capped;
   clonerDirty[i]=false;
+  const ro=document.getElementById('clcount'+i);
+  if(ro) ro.textContent=count.toLocaleString()+' clones'+(capped?' (capped at '+CL_CAP.toLocaleString()+')':'');
 }
 
 /* ---- per-layer flower geometry (v1.2): rebuilt when quantized flower params change ---- */
@@ -4565,6 +4942,12 @@ function renderCloner(i,t,T){
   }else{
     gl.disableVertexAttribArray(4);
   }
+  gl.bindBuffer(gl.ARRAY_BUFFER,clInstOuter[i]);
+  gl.enableVertexAttribArray(5); gl.vertexAttribPointer(5,4,gl.FLOAT,false,0,0); gl.vertexAttribDivisor(5,1);
+  gl.bindBuffer(gl.ARRAY_BUFFER,clInstMeta[i]);
+  gl.enableVertexAttribArray(6); gl.vertexAttribPointer(6,4,gl.FLOAT,false,0,0); gl.vertexAttribDivisor(6,1);
+  gl.bindBuffer(gl.ARRAY_BUFFER,clInstRot[i]);
+  gl.enableVertexAttribArray(7); gl.vertexAttribPointer(7,4,gl.FLOAT,false,0,0); gl.vertexAttribDivisor(7,1);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,g.idx);
   const F=(n,v)=>gl.uniform1f(U(P,n),v);
   const V3=(n,x,y,z)=>gl.uniform3f(U(P,n),x,y,z);
@@ -4591,6 +4974,36 @@ function renderCloner(i,t,T){
   gl.uniform1i(U(P,'u_sndSrc'),clv(i,'SndSrc'));
   F('u_sndGain',clv(i,'SndG')); F('u_sndLift',clv(i,'SndL'));
   F('u_dOn',clv(i,'DOn')); F('u_dMax',clv(i,'DAmt'));
+  /* v1.9.70 effector stack + shader parent field */
+  F('u_scope',clv(i,'Scope'));
+  F('u_rStr',clv(i,'RStr')); F('u_rAnim',clv(i,'RAnim')); F('u_rAnimSpd',clv(i,'RAnimSpd'));
+  F('u_fOn',clv(i,'FOn')); F('u_fStr',clv(i,'FStr'));
+  V3('u_fPos',clv(i,'FPx'),clv(i,'FPy'),clv(i,'FPz'));
+  F('u_fRot',clv(i,'FRot')*dg); F('u_fScl',clv(i,'FScl'));
+  F('u_fFreq',clv(i,'FFreq')); F('u_fSpd',clv(i,'FSpd')); F('u_fPhase',clv(i,'FPhase'));
+  gl.uniform1i(U(P,'u_fShape'),clv(i,'FShape'));
+  gl.uniform1i(U(P,'u_fAxis'),clv(i,'FAxis'));
+  F('u_stOn',clv(i,'StOn')); F('u_stStr',clv(i,'StStr'));
+  V3('u_stPos',clv(i,'StPx'),clv(i,'StPy'),clv(i,'StPz'));
+  F('u_stRot',clv(i,'StRot')*dg); F('u_stScl',clv(i,'StScl')); F('u_stN',clv(i,'StN'));
+  F('u_puOn',clv(i,'PuOn')); F('u_puStr',clv(i,'PuStr'));
+  F('u_puAmt',clv(i,'PuAmt')); F('u_puScl',clv(i,'PuScl'));
+  F('u_tgOn',clv(i,'TgOn')); F('u_tgStr',clv(i,'TgStr'));
+  V3('u_tgPos',clv(i,'TgX'),clv(i,'TgY'),clv(i,'TgZ'));
+  F('u_tmOn',clv(i,'TmOn')); F('u_tmAmt',clv(i,'TmAmt'));
+  gl.uniform1i(U(P,'u_tmAxis'),clv(i,'TmAxis'));
+  gl.uniform1i(U(P,'u_shField'),clv(i,'ShField'));
+  gl.uniform1i(U(P,'u_shNoise'),clv(i,'ShNoise'));
+  F('u_shStr',clv(i,'ShStr'));
+  V3('u_shPos',clv(i,'ShPx'),clv(i,'ShPy'),clv(i,'ShPz'));
+  F('u_shRot',clv(i,'ShRot')*dg); F('u_shScl',clv(i,'ShScl'));
+  F('u_shHue',clv(i,'ShHue')); F('u_shVis',clv(i,'ShVis'));
+  F('u_shCon',clv(i,'ShCon')); F('u_shMin',clv(i,'ShMin')); F('u_shMax',clv(i,'ShMax'));
+  V3('u_paPos',clv(i,'PaX'),clv(i,'PaY'),clv(i,'PaZ'));
+  V3('u_paRot',clv(i,'PaRx')*dg,clv(i,'PaRy')*dg,clv(i,'PaRz')*dg);
+  F('u_paScl',clv(i,'PaScl'));
+  for(const [un,px] of [['u_fallF','F'],['u_fallSt','St'],['u_fallPu','Pu'],['u_fallTg','Tg'],['u_fallR','R'],['u_fallSh','Sh'],['u_fallSnd','Snd']])
+    V3(un,clv(i,px+'Fall'),clv(i,px+'FallSize'),clv(i,px+'FallInv'));
   F('u_hueR',clv(i,'HueR')); F('u_sat',clv(i,'Sat')); F('u_instScale',clv(i,'IScl'));
   gl.uniform1i(U(P,'u_flat'),clv(i,'Flat')>0.5?1:0);
   F('u_fogOn',clv(i,'Fog')); F('u_fogD',clv(i,'FogD'));
@@ -4621,7 +5034,7 @@ function renderCloner(i,t,T){
   gl.disable(gl.DEPTH_TEST);
   /* v1.2 bloom on the cloner layer */
   if(clv(i,'Bloom')>0.5) renderClonerBloom(i,T);
-  for(let a=0;a<5;a++){ gl.vertexAttribDivisor(a,0); gl.disableVertexAttribArray(a); }
+  for(let a=0;a<8;a++){ gl.vertexAttribDivisor(a,0); gl.disableVertexAttribArray(a); }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
 }
@@ -8645,10 +9058,34 @@ function cgrp(parent,title,open){
   return b;
 }
 function showModeSub(i,v){
-  const g=$('clmodeG'+i), r=$('clmodeR'+i), l=$('clmodeL'+i);
-  if(g) g.style.display=v===0?'':'none';
-  if(r) r.style.display=v===1?'':'none';
-  if(l) l.style.display=v===2?'':'none';
+  const ids=['clmodeG','clmodeR','clmodeL','clmodeH','clmodeS','clmodeO'];
+  ids.forEach((id,k)=>{ const e=$(id+i); if(e) e.style.display=v===k?'':'none'; });
+}
+/* v1.9.70 one-tap cloner presets: set params through setParam so learn,
+   macros and readouts stay true. Values are normalized 0..1. */
+const CL_PRESETS={
+  'Nested Bloom':{Mode:0,CntX:4/11,CntY:4/11,CntZ:0,SpX:0.4,SpY:0.4,InOn:1,InMode:1/3,
+    InCntX:3/11,InRad:0.22,InScl:0.45,InRndR:0.4,Mesh:10/13,IScl:0.16,POn:1,Scope:0},
+  'Honeycomb Wall':{Mode:3/5,HCntX:11/15,HCntY:7/15,HSp:0.27,Mesh:2/13,IScl:0.2,
+    SOn:1,ShField:4/4,ShPy:0.72,ShHue:0.5,SScl:0.3,POn:0},
+  'Spline Helix':{Mode:4/5,SpKind:0,SpCnt:78/254,SpRad:0.42,SpH:0.55,SpTurn:0.36,
+    Mesh:10/13,IScl:0.18,FOn:1,FPy:0.68,FFreq:0.3,POn:0},
+  'Object Orb':{Mode:1,ObKind:0,ObCnt:298/1022,ObRad:0.45,Mesh:0,IScl:0.13,
+    PuOn:1,PuAmt:0.25,POn:0},
+  'Formula Wave':{Mode:0,CntX:11/11,CntY:7/11,CntZ:0,SpX:0.3,SpY:0.3,Mesh:2/13,IScl:0.18,
+    FOn:1,FPy:0.85,FFreq:0.35,FShape:0,FSpd:0.3,POn:0},
+  'Shader Field':{Mode:0,CntX:9/11,CntY:6/11,CntZ:0,SpX:0.32,SpY:0.32,Mesh:0,IScl:0.18,
+    SOn:1,ShField:0,ShNoise:1/3,ShPy:0.85,ShHue:0.5,ShVis:0.35,SScl:0.28,POn:0,Scope:0}
+};
+function clApplyPreset(i,name){
+  const pre='L'+i+'.cl', vals=CL_PRESETS[name];
+  if(!vals) return;
+  for(const suf of ['InOn','ROn','FOn','StOn','PuOn','TgOn','TmOn','SOn','SndOn','DOn'])
+    setParam(pre+suf,0);
+  setParam(pre+'POn',1);
+  for(const suf in vals) setParam(pre+suf,vals[suf]);
+  clonerDirty[i]=true;
+  if(typeof toast==='function') toast(name);
 }
 /* v1.2: mesh indices 12=Flower, 13=Particles */
 function showMeshSub(i,v){
@@ -8657,12 +9094,16 @@ function showMeshSub(i,v){
   if(p) p.style.display=v===13?'':'none';
 }
 const CL_LAYOUT_IDS=['Mode','CntX','CntY','CntZ','SpX','SpY','SpZ','RCnt','Rad','Arc',
-                     'Plane','LCnt','StpX','StpY','StpZ','Seed','Mesh','FPet','PtN','PtShape'];
+                     'Plane','LCnt','StpX','StpY','StpZ','Seed','Mesh','FPet','PtN','PtShape',
+                     'HCntX','HCntY','HSp','SpCnt','SpKind','SpRad','SpH','SpTurn','SpAlign',
+                     'ObCnt','ObKind','ObRad','ObAlign',
+                     'InOn','InMode','InCntX','InCntY','InCntZ','InSp','InRad','InArc','InScl',
+                     'InRx','InRy','InRz','InRndP','InRndR','InSeed'];
 /* Pre-register every cloner param in the MIDI-learn registry for all 4 layers,
    even when that layer's cloner UI isn't built (UI only builds for layers
    with src == Cloner 3D). Bound CCs then work regardless of visible UI;
    discreteRow/toggleRow re-register the same semantics when the UI builds. */
-for(let _ri=0;_ri<numLayers();_ri++){
+for(let _ri=0;_ri<MAX_LAYERS;_ri++){
   const _rp='L'+_ri+'.cl';
   Object.keys(PARAMS).forEach(_pid=>{
     if(_pid.indexOf(_rp)===0 && !CTRLS[_pid]){
@@ -8678,7 +9119,7 @@ for(let _ri=0;_ri<numLayers();_ri++){
    cloner param flags that layer's instance buffer for rebuild; Mode changes
    also retoggle the conditional subgroups. This covers MIDI, phone remote,
    macro, and preset-driven changes — not just direct UI interaction. */
-for(let _hi=0;_hi<numLayers();_hi++){
+for(let _hi=0;_hi<MAX_LAYERS;_hi++){
   const _pre='L'+_hi+'.cl';
   CL_LAYOUT_IDS.forEach(suf=>{
     const _id=_pre+suf;
@@ -8694,11 +9135,25 @@ function buildClonerUI(body,i){
   clonerDirty[i]=true; /* preset apply / src switch may have changed layout */
   const box=el('div','clonerbox'); box.id='clbox'+i;
   /* ---- cloner mode ---- */
-  const gM=cgrp(box,'Cloner mode',true);
+  const gM=cgrp(box,'Cloner',true);
+  const prow=el('div','prow');
+  for(const name in CL_PRESETS){
+    const b=el('button','reroll',name);
+    b.title='Cloner preset: '+name;
+    b.addEventListener('click',()=>clApplyPreset(i,name));
+    prow.appendChild(b);
+  }
+  gM.appendChild(prow);
+  const countRo=el('div','prow dim'); countRo.id='clcount'+i;
+  countRo.textContent=(clInstCount[i]||0).toLocaleString()+' clones';
+  gM.appendChild(countRo);
   discreteRow(gM,pre+'Mode','Mode',CL_MODES,(v)=>{ clonerDirty[i]=true; showModeSub(i,v); });
   const subG=el('div'); subG.id='clmodeG'+i; gM.appendChild(subG);
   const subR=el('div'); subR.id='clmodeR'+i; gM.appendChild(subR);
   const subL=el('div'); subL.id='clmodeL'+i; gM.appendChild(subL);
+  const subH=el('div'); subH.id='clmodeH'+i; gM.appendChild(subH);
+  const subS=el('div'); subS.id='clmodeS'+i; gM.appendChild(subS);
+  const subO=el('div'); subO.id='clmodeO'+i; gM.appendChild(subO);
   paramRow(subG,pre+'CntX','Count X'); paramRow(subG,pre+'CntY','Count Y');
   paramRow(subG,pre+'CntZ','Count Z');
   paramRow(subG,pre+'SpX','Space X'); paramRow(subG,pre+'SpY','Space Y');
@@ -8709,7 +9164,30 @@ function buildClonerUI(body,i){
   paramRow(subL,pre+'LCnt','Count');
   paramRow(subL,pre+'StpX','Step X'); paramRow(subL,pre+'StpY','Step Y');
   paramRow(subL,pre+'StpZ','Step Z');
+  paramRow(subH,pre+'HCntX','Count X'); paramRow(subH,pre+'HCntY','Count Y');
+  paramRow(subH,pre+'HSp','Spacing');
+  discreteRow(subS,pre+'SpKind','Shape',CL_SPLINES,()=>{ clonerDirty[i]=true; });
+  paramRow(subS,pre+'SpCnt','Count'); paramRow(subS,pre+'SpRad','Radius');
+  paramRow(subS,pre+'SpH','Height'); paramRow(subS,pre+'SpTurn','Turns');
+  toggleRow(subS,pre+'SpAlign','Align to curve');
+  discreteRow(subO,pre+'ObKind','Shape',CL_OBJECTS,()=>{ clonerDirty[i]=true; });
+  paramRow(subO,pre+'ObCnt','Count'); paramRow(subO,pre+'ObRad','Radius');
+  toggleRow(subO,pre+'ObAlign','Align to surface');
   showModeSub(i,discVal(pre+'Mode'));
+  /* ---- inner cloner (cloner in a cloner) ---- */
+  const gIn=cgrp(box,'Inner Cloner',true);
+  toggleRow(gIn,pre+'InOn','Enabled');
+  discreteRow(gIn,pre+'InMode','Mode',['Grid','Radial','Linear','Honeycomb'],()=>{ clonerDirty[i]=true; });
+  paramRow(gIn,pre+'InCntX','Count X'); paramRow(gIn,pre+'InCntY','Count Y');
+  paramRow(gIn,pre+'InCntZ','Count Z');
+  paramRow(gIn,pre+'InSp','Spacing'); paramRow(gIn,pre+'InRad','Radius');
+  paramRow(gIn,pre+'InArc','Arc'); paramRow(gIn,pre+'InScl','Inner scale');
+  paramRow(gIn,pre+'InRx','Rot X'); paramRow(gIn,pre+'InRy','Rot Y');
+  paramRow(gIn,pre+'InRz','Rot Z');
+  paramRow(gIn,pre+'InRndP','Random pos'); paramRow(gIn,pre+'InRndR','Random rot');
+  paramRow(gIn,pre+'InSeed','Seed');
+  discreteRow(gIn,pre+'Scope','Effector scope',['Grouped','Per-Clone']);
+  gIn.appendChild(mkHint('Each clone carries the whole inner arrangement. Grouped = effectors hit each inner cluster as one thing; Per-Clone = every leaf. Nesting is off for Particles. Cap '+CL_CAP.toLocaleString()+' clones.'));
   /* ---- mesh ---- */
   const gMe=cgrp(box,'Mesh',false);
   discreteRow(gMe,pre+'Mesh','Mesh',CL_MESHES,()=>{ clonerDirty[i]=true; showMeshSub(i,discVal(pre+'Mesh')); });
@@ -8736,7 +9214,7 @@ function buildClonerUI(body,i){
   paramRow(pG,pre+'PtColA','Color A'); paramRow(pG,pre+'PtColB','Color B');
   showMeshSub(i,discVal(pre+'Mesh'));
   /* ---- spectral materials (v1.2) ---- */
-  const gMt=cgrp(box,'Materials',true);
+  const gMt=cgrp(box,'Material',false);
   discreteRow(gMt,pre+'Mat','Material',['Standard','Spectral']);
   paramRow(gMt,pre+'Metal','Metallic'); paramRow(gMt,pre+'Rough','Roughness');
   paramRow(gMt,pre+'IOR','IOR'); paramRow(gMt,pre+'Disp','Dispersion');
@@ -8749,6 +9227,11 @@ function buildClonerUI(body,i){
   toggleRow(gMt,pre+'Ground','Ground');
   /* ---- effectors ---- */
   const gE=cgrp(box,'Effectors',true);
+  const fallRows=(g,px)=>{
+    discreteRow(g,pre+px+'Fall','Falloff',CL_FALLS);
+    paramRow(g,pre+px+'FallSize','Fall size');
+    toggleRow(g,pre+px+'FallInv','Fall invert');
+  };
   const eP=cgrp(gE,'Plain',true);
   toggleRow(eP,pre+'POn','Enabled');
   toggleRow(eP,pre+'PPos','Position'); toggleRow(eP,pre+'PRt','Rotation');
@@ -8762,6 +9245,9 @@ function buildClonerUI(body,i){
   paramRow(eP,pre+'PSize','Fall size'); paramRow(eP,pre+'PSpd','Fall speed');
   const eR=cgrp(gE,'Random',false);
   toggleRow(eR,pre+'ROn','Enabled');
+  paramRow(eR,pre+'RStr','Strength');
+  toggleRow(eR,pre+'RAnim','Animated');
+  paramRow(eR,pre+'RAnimSpd','Anim speed');
   paramRow(eR,pre+'Seed','Seed');
   const rrw=el('div','prow');
   const rb=el('button','reroll','re-roll seed'); rb.title='Randomize the seed';
@@ -8770,28 +9256,82 @@ function buildClonerUI(body,i){
   paramRow(eR,pre+'RPx','Pos X'); paramRow(eR,pre+'RPy','Pos Y'); paramRow(eR,pre+'RPz','Pos Z');
   paramRow(eR,pre+'RRx','Rot X'); paramRow(eR,pre+'RRy','Rot Y'); paramRow(eR,pre+'RRz','Rot Z');
   paramRow(eR,pre+'RSx','Scl X'); paramRow(eR,pre+'RSy','Scl Y'); paramRow(eR,pre+'RSz','Scl Z');
+  fallRows(eR,'R');
+  const eF=cgrp(gE,'Formula',false);
+  toggleRow(eF,pre+'FOn','Enabled');
+  paramRow(eF,pre+'FStr','Strength');
+  paramRow(eF,pre+'FPx','Pos X'); paramRow(eF,pre+'FPy','Pos Y'); paramRow(eF,pre+'FPz','Pos Z');
+  paramRow(eF,pre+'FRot','Rotation'); paramRow(eF,pre+'FScl','Scale');
+  paramRow(eF,pre+'FFreq','Frequency'); paramRow(eF,pre+'FSpd','Speed');
+  paramRow(eF,pre+'FPhase','Phase');
+  discreteRow(eF,pre+'FShape','Shape',['Sine','Triangle','Saw','Square']);
+  discreteRow(eF,pre+'FAxis','Source',['Index','X','Y','Z']);
+  fallRows(eF,'F');
+  const eSt=cgrp(gE,'Step',false);
+  toggleRow(eSt,pre+'StOn','Enabled');
+  paramRow(eSt,pre+'StStr','Strength');
+  paramRow(eSt,pre+'StPx','Pos X'); paramRow(eSt,pre+'StPy','Pos Y'); paramRow(eSt,pre+'StPz','Pos Z');
+  paramRow(eSt,pre+'StRot','Rotation'); paramRow(eSt,pre+'StScl','Scale');
+  paramRow(eSt,pre+'StN','Steps');
+  fallRows(eSt,'St');
+  const ePu=cgrp(gE,'Push Apart',false);
+  toggleRow(ePu,pre+'PuOn','Enabled');
+  paramRow(ePu,pre+'PuStr','Strength');
+  paramRow(ePu,pre+'PuAmt','Amount'); paramRow(ePu,pre+'PuScl','Scale');
+  ePu.appendChild(mkHint('Radial push from center — an approximation, not pairwise separation.'));
+  fallRows(ePu,'Pu');
+  const eTg=cgrp(gE,'Target',false);
+  toggleRow(eTg,pre+'TgOn','Enabled');
+  paramRow(eTg,pre+'TgStr','Strength');
+  paramRow(eTg,pre+'TgX','Target X'); paramRow(eTg,pre+'TgY','Target Y');
+  paramRow(eTg,pre+'TgZ','Target Z');
+  fallRows(eTg,'Tg');
+  const eTm=cgrp(gE,'Time',false);
+  toggleRow(eTm,pre+'TmOn','Enabled');
+  paramRow(eTm,pre+'TmAmt','Time offset');
+  discreteRow(eTm,pre+'TmAxis','Source',['Index','X','Y','Z']);
+  eTm.appendChild(mkHint('Per-clone time offset feeding Formula, Shader field, animated Random and Delay.'));
   const eS=cgrp(gE,'Shader',false);
   toggleRow(eS,pre+'SOn','Enabled');
-  paramRow(eS,pre+'SScl','Noise scale'); paramRow(eS,pre+'SSpd','Noise speed');
+  paramRow(eS,pre+'ShStr','Strength');
+  paramRow(eS,pre+'SScl','Field scale'); paramRow(eS,pre+'SSpd','Field speed');
   paramRow(eS,pre+'SAmt','Displace'); paramRow(eS,pre+'SScA','Scale amt');
   const eSnd=cgrp(gE,'Sound',false);
   toggleRow(eSnd,pre+'SndOn','Enabled');
   discreteRow(eSnd,pre+'SndSrc','Source',CL_SND);
   paramRow(eSnd,pre+'SndG','Gain'); paramRow(eSnd,pre+'SndL','Lift');
+  fallRows(eSnd,'Snd');
   const eD=cgrp(gE,'Delay',false);
   toggleRow(eD,pre+'DOn','Enabled');
   paramRow(eD,pre+'DAmt','Lag');
+  /* ---- effector parent: shader field space sitting on top of the clones ---- */
+  const gPa=cgrp(box,'Effector Parent',false);
+  discreteRow(gPa,pre+'ShField','Field source',CL_FIELDS);
+  discreteRow(gPa,pre+'ShNoise','Noise type',CL_NOISES);
+  paramRow(gPa,pre+'ShPx','Field Pos X'); paramRow(gPa,pre+'ShPy','Field Pos Y');
+  paramRow(gPa,pre+'ShPz','Field Pos Z');
+  paramRow(gPa,pre+'ShRot','Field rotation'); paramRow(gPa,pre+'ShScl','Field scale amt');
+  paramRow(gPa,pre+'ShHue','Hue shift'); paramRow(gPa,pre+'ShVis','Visibility');
+  paramRow(gPa,pre+'ShCon','Contrast');
+  paramRow(gPa,pre+'ShMin','Remap min'); paramRow(gPa,pre+'ShMax','Remap max');
+  paramRow(gPa,pre+'PaX','Parent Pos X'); paramRow(gPa,pre+'PaY','Parent Pos Y');
+  paramRow(gPa,pre+'PaZ','Parent Pos Z');
+  paramRow(gPa,pre+'PaRx','Parent Rot X'); paramRow(gPa,pre+'PaRy','Parent Rot Y');
+  paramRow(gPa,pre+'PaRz','Parent Rot Z');
+  paramRow(gPa,pre+'PaScl','Parent scale');
+  fallRows(gPa,'Sh');
+  gPa.appendChild(mkHint('The parent transform defines the field space. Move or rotate the parent and the field sweeps through the clones. Field drives position, rotation, scale, hue and visibility.'));
+  /* ---- camera ---- */
+  const gC=cgrp(box,'Camera',false);
+  toggleRow(gC,pre+'Orb','Auto orbit');
+  paramRow(gC,pre+'Az','Azimuth'); paramRow(gC,pre+'El','Elevation');
+  paramRow(gC,pre+'Dist','Distance');
   /* ---- render ---- */
   const gR=cgrp(box,'Render',false);
   toggleRow(gR,pre+'Fog','Fog');
   paramRow(gR,pre+'FogD','Fog dens');
   paramRow(gR,pre+'Key','Key light'); paramRow(gR,pre+'Rim','Rim light');
   paramRow(gR,pre+'Amb','Ambient');
-  /* ---- camera ---- */
-  const gC=cgrp(box,'Camera',false);
-  toggleRow(gC,pre+'Orb','Auto orbit');
-  paramRow(gC,pre+'Az','Azimuth'); paramRow(gC,pre+'El','Elevation');
-  paramRow(gC,pre+'Dist','Distance');
   /* ---- shaper modulators A-F (v1.2) ---- */
   buildModulatorsUI(box,i);
   /* layout-affecting params are covered by the global PARAM_HOOKS registered
@@ -11038,10 +11578,11 @@ function snapshot(){
     postBypass:S.postBypass, strobeOn:S.strobeOn, strobeMode:S.strobeMode, strobeDiv:S.strobeDiv, beatSync:S.beatSync,
     bpm:S.bpm, snap:S.snap||'bar', macros:S.macros, pluginCode:S.pluginCode, pluginUniforms:S.pluginUniforms, imports:S.imports, midi:S.midi, keys:(Array.isArray(S.keys)?S.keys:[]),
     bltype:S.bltype||'black', ghue:S.ghue||0, gspeed:(S.gspeed===undefined?1:S.gspeed), gspeedMin:S.gspeedMin, gspeedMax:S.gspeedMax,
-    mods:S.mods, graphs:S.graphs, slices:S.slices
+    mods:S.mods, graphs:S.graphs, slices:S.slices, clModeV:S.clModeV||2
   }));
 }
 function applySnapshot(snap){
+  migrateClonerModes(snap);
   const d=defaultState();
   S.params=Object.assign({}, d.params, snap.params||{});
   S.assigns=snap.assigns||{};
