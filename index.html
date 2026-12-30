@@ -714,11 +714,18 @@ html[data-device="phone"] .srcrow{min-height:48px;font-size:14px}
 .nafb{height:5px;background:#0a0c11;border-radius:3px;margin-bottom:5px;overflow:hidden;}
 .nafb i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#22d3ee,#a78bfa);border-radius:3px;}
 .nports{position:absolute;inset:0;pointer-events:none;}
-.nport{position:absolute;width:14px;height:14px;border-radius:50%;pointer-events:auto;cursor:crosshair;
+.nport{position:absolute;width:16px;height:16px;border-radius:50%;pointer-events:auto;cursor:crosshair;z-index:3;
   background:#0a0c11;border:2px solid #7c6cf0;transform:translateY(-50%);}
-.nport.in{left:-8px;}
-.nport.out{right:-8px;border-color:#22d3ee;}
-.nport:hover{box-shadow:0 0 8px currentColor;}
+.nport::after{content:'';position:absolute;inset:-11px;border-radius:50%;}
+.nport.in{left:-9px;}
+.nport.out{right:-9px;border-color:#22d3ee;}
+.nport:hover{box-shadow:0 0 10px currentColor;}
+.nnode.sel{z-index:6;}
+#neworld.wiring .nport.valid{border-color:#34d399;background:#064e3b;
+  box-shadow:0 0 0 4px rgba(52,211,153,.35),0 0 14px rgba(52,211,153,.9);}
+#neworld.wiring .nport.snap{border-color:#fff;background:#34d399;
+  box-shadow:0 0 0 7px rgba(52,211,153,.5),0 0 20px rgba(52,211,153,1);}
+#neworld.wiring .nport.invalid{opacity:.25;}
 .nplab{position:absolute;font-size:9px;color:var(--dim);transform:translateY(-50%);white-space:nowrap;pointer-events:none;}
 .nplab.in{left:10px;}
 .nplab.out{right:10px;}
@@ -1551,7 +1558,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.71';
+const APP_VERSION='1.9.72';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -12200,7 +12207,7 @@ const NTYPES={
       {k:'src',label:'Source',kind:'discrete',def:0,
        opts:['Layer Input','Tunnel','Flow Field','Nebula','Plugin','Cloner 3D']},
     ]},
-  cloner3d:{label:'Cloner 3D',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
+  cloner3d:{label:'Cloner 3D (layer)',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
     params:[]},
   particles3d:{label:'Particles 3D',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
     params:[
@@ -14886,6 +14893,18 @@ function addWire(i,fromId,fromPort,toId,toPort){
   touchGraph(i); saveState(); drawWires();
   return 'ok';
 }
+function neFreeSpot(wx,wy){
+  /* palette spawn: cascade until the new node (168 wide) overlaps nothing,
+     so its ports (and the node under it) stay grabbable */
+  const g=neGraph();
+  let x=wx,y=wy;
+  for(let k=0;k<40;k++){
+    const hit=g.nodes.some(n=>Math.abs(n.x-(x-84))<190&&Math.abs(n.y-(y-20))<110);
+    if(!hit) break;
+    x+=196; if(k%4===3){ x=wx; y+=124; }
+  }
+  return {x,y};
+}
 function addNode(i,type,wx,wy){
   const g=neGraph(), def=NTYPES[type];
   if(!def) return null;
@@ -15013,10 +15032,49 @@ function neStartNodeDrag(e,i,nd,d){
   for(const id of neSelSet){ const n=neNode(i,id); if(n) origins[id]={x:n.x,y:n.y}; }
   neNodeDrag={sx:e.clientX,sy:e.clientY,ox:nd.x,oy:nd.y,nd,d,moved:false,origins};
 }
+function neWireKind(dw){
+  const nd=neNode(neLayer,dw.nid); if(!nd) return 'tex';
+  const def=NTYPES[nd.type];
+  const p=dw.dir==='out'?(def.outs||[])[dw.port]:(def.ins||[])[dw.port];
+  return (p&&p.kind)||'tex';
+}
+function neMarkWireTargets(){
+  const w=$('neworld'); if(!w) return;
+  w.classList.toggle('wiring',!!neDragWire);
+  if(!neDragWire) return;
+  const kind=neWireKind(neDragWire), wantDir=neDragWire.dir==='out'?'in':'out';
+  w.querySelectorAll('.nport').forEach(pt=>{
+    const ndEl=pt.closest('.nnode'), nid=+ndEl.dataset.nid;
+    const nd=neNode(neLayer,nid), def=nd&&NTYPES[nd.type];
+    const p=def&&((pt.dataset.dir==='in'?def.ins:def.outs)||[])[+pt.dataset.p];
+    const ok=pt.dataset.dir===wantDir&&nid!==neDragWire.nid&&(((p&&p.kind)||'tex')===kind);
+    pt.classList.toggle('valid',!!ok);
+    pt.classList.toggle('invalid',!ok);
+  });
+}
+function neSnapPort(e){
+  /* nearest valid port within 40px of the pointer (screen space) */
+  if(!neDragWire) return null;
+  const kind=neWireKind(neDragWire), wantDir=neDragWire.dir==='out'?'in':'out';
+  let best=null,bd=40;
+  document.querySelectorAll('#neworld .nport.'+wantDir).forEach(pt=>{
+    const ndEl=pt.closest('.nnode'), nid=+ndEl.dataset.nid;
+    if(nid===neDragWire.nid) return;
+    const nd=neNode(neLayer,nid), def=nd&&NTYPES[nd.type];
+    const p=def&&((wantDir==='in'?def.ins:def.outs)||[])[+pt.dataset.p];
+    if((((p&&p.kind)||'tex'))!==kind) return;
+    const r=pt.getBoundingClientRect();
+    const d=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2));
+    if(d<bd){ bd=d; best={pt,nid,port:+pt.dataset.p,dir:wantDir}; }
+  });
+  return best;
+}
 function neStartWire(e,i,nd,pt){
   const dir=pt.dataset.dir, port=+pt.dataset.p;
   const r=$('necanvas').getBoundingClientRect();
-  neDragWire={dir,nid:nd.id,port,x2:e.clientX-r.left,y2:e.clientY-r.top};
+  neDragWire={dir,nid:nd.id,port,x2:e.clientX-r.left,y2:e.clientY-r.top,
+              sx:e.clientX,sy:e.clientY};
+  neMarkWireTargets();
   drawWires();
 }
 function nePointerMove(e){
@@ -15046,6 +15104,9 @@ function nePointerMove(e){
   if(neDragWire){
     const r=$('necanvas').getBoundingClientRect();
     neDragWire.x2=e.clientX-r.left; neDragWire.y2=e.clientY-r.top;
+    const snap=neSnapPort(e);
+    document.querySelectorAll('#neworld .nport.snap').forEach(pt=>pt.classList.remove('snap'));
+    if(snap) snap.pt.classList.add('snap');
     drawWires();
   }
 }
@@ -15057,17 +15118,25 @@ function nePointerUp(e){
     return;
   }
   if(neDragWire){
-    const dw=neDragWire; neDragWire=null; drawWires();
+    const dw=neDragWire;
+    const snap=neSnapPort(e);
     const pt=e.target&&e.target.closest?e.target.closest('.nport'):null;
-    if(pt){
-      const nd2=e.target.closest('.nnode');
-      const nid2=+nd2.dataset.nid, dir2=pt.dataset.dir, port2=+pt.dataset.p;
+    neDragWire=null; neMarkWireTargets(); drawWires();
+    let nid2=null,dir2=null,port2=null;
+    if(pt&&pt.closest('.nnode')){ nid2=+pt.closest('.nnode').dataset.nid; dir2=pt.dataset.dir; port2=+pt.dataset.p; }
+    else if(snap){ nid2=snap.nid; dir2=snap.dir; port2=snap.port; }
+    if(nid2!==null){
       let res='bad';
       if(dw.dir==='out'&&dir2==='in') res=addWire(neLayer,dw.nid,dw.port,nid2,port2);
       else if(dw.dir==='in'&&dir2==='out') res=addWire(neLayer,nid2,port2,dw.nid,dw.port);
-      if(res==='cycle'){ showErr('No cycles allowed in a layer graph.'); setTimeout(()=>$('errbanner').classList.remove('show'),2200); }
-      else if(res==='kind'){ showErr('Port types must match \u2014 mesh\u2192mesh, material\u2192material, tex\u2192tex.'); setTimeout(()=>$('errbanner').classList.remove('show'),2200); }
-      else if(res==='bad'){ showErr('Connect an output port \u2192 an input port.'); setTimeout(()=>$('errbanner').classList.remove('show'),2200); }
+      if(res==='cycle'){ showErr('No cycles allowed in a layer graph.'); setTimeout(()=>$('errbanner').classList.remove('show'),2600); }
+      else if(res==='kind'){ showErr('Port types must match \u2014 that wire is '+neWireKind(dw)+', drop it on a glowing '+neWireKind(dw)+' port.'); setTimeout(()=>$('errbanner').classList.remove('show'),2600); }
+      else if(res==='bad'){ showErr('Connect an output port \u2192 an input port (glowing ports are valid targets).'); setTimeout(()=>$('errbanner').classList.remove('show'),2600); }
+    }else if(Math.hypot(e.clientX-(dw.sx||e.clientX),e.clientY-(dw.sy||e.clientY))>12){
+      const kind=neWireKind(dw);
+      showErr('Wire dropped \u2014 release on a glowing '+(dw.dir==='out'?'input':'output')+
+        ' port ('+kind+' \u2192 '+kind+'). Valid ports light up green while dragging.');
+      setTimeout(()=>$('errbanner').classList.remove('show'),2600);
     }
   }
 }
@@ -15189,6 +15258,9 @@ function openPalette(at){
         if(!q) return true;
         return d.label.toLowerCase().indexOf(q)>=0||grp.toLowerCase().indexOf(q)>=0||t.indexOf(q)>=0;
       });
+      if(q) types.sort((a,b)=>{
+        const ea=NTYPES[a].label.toLowerCase()===q?0:1, eb=NTYPES[b].label.toLowerCase()===q?0:1;
+        return ea-eb; });
       if(!types.length) continue;
       const total=Object.keys(NTYPES).filter(t=>NTYPES[t].group===grp&&!NTYPES[t].locked).length;
       list.appendChild(el('div','nepalg',grp+' \u00B7 '+(q?types.length+'/'+total:total)));
@@ -15198,7 +15270,8 @@ function openPalette(at){
         const b=el('button','nepalb');
         b.dataset.type=tp;
         b.innerHTML='<span class="ndot" style="background:'+def.color+'"></span>'+escapeHtml(def.label);
-        b.addEventListener('click',()=>{ addNode(neLayer,tp,w.x+Math.random()*40,w.y+Math.random()*40); closePalette(); });
+        if(q&&def.label.toLowerCase()===q) firstType=tp;
+        b.addEventListener('click',()=>{ const sp=neFreeSpot(w.x,w.y); addNode(neLayer,tp,sp.x,sp.y); closePalette(); });
         list.appendChild(b);
       }
     }
@@ -15210,7 +15283,7 @@ function openPalette(at){
     e.stopPropagation();
     if(e.key==='Enter'&&firstType){
       e.preventDefault();
-      addNode(neLayer,firstType,w.x+Math.random()*40,w.y+Math.random()*40);
+      const sp=neFreeSpot(w.x,w.y); addNode(neLayer,firstType,sp.x,sp.y);
       closePalette();
     }else if(e.key==='Escape'){ e.preventDefault(); closePalette(); }
   });
