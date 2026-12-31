@@ -59,8 +59,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1976 */
-try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1976'){u.searchParams.set('v','1976');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
+<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1977 */
+try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1977'){u.searchParams.set('v','1977');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
 <title>HoloMapper</title>
 <style>
 /* ============ HoloMapper — Resolume Arena console language ============
@@ -1582,7 +1582,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.76';
+const APP_VERSION='1.9.77';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -4687,7 +4687,7 @@ function clLayout(i,inner){
     }else{
       const nx=clv(i,'InCntX'),ny=clv(i,'InCntY');
       for(let iy=0;iy<ny;iy++)for(let ix=0;ix<nx;ix++)
-        out.push({p:[(ix-(nx-1)/2)*sp+(iy%2?sp*0.5:0),(iy-(ny-1)/2)*sp*0.866,0],r:[0,0,0]});
+        out.push({p:[(ix-(nx-1)/2)*sp+(iy%2?sp*0.5:0)-sp*0.25,(iy-(ny-1)/2)*sp*0.866,0],r:[0,0,0]});
     }
     return out;
   }
@@ -4710,7 +4710,7 @@ function clLayout(i,inner){
   }else if(mode===3){
     const nx=clv(i,'HCntX'),ny=clv(i,'HCntY'),sp=clv(i,'HSp');
     for(let iy=0;iy<ny;iy++)for(let ix=0;ix<nx;ix++)
-      out.push({p:[(ix-(nx-1)/2)*sp+(iy%2?sp*0.5:0),(iy-(ny-1)/2)*sp*0.866,0],r:[0,0,0]});
+      out.push({p:[(ix-(nx-1)/2)*sp+(iy%2?sp*0.5:0)-sp*0.25,(iy-(ny-1)/2)*sp*0.866,0],r:[0,0,0]});
   }else if(mode===4){
     const n=clv(i,'SpCnt'),kind=clv(i,'SpKind'),R=clv(i,'SpRad'),H=clv(i,'SpH'),turns=clv(i,'SpTurn');
     const align=clv(i,'SpAlign')>0.5;
@@ -13243,7 +13243,11 @@ function renderOutputNode(i,nd,t,wiresByT,texOf,outT){
   const w=(wiresByT[nd.id]||[])[0];
   if(!w) return;
   const src=texOf[w.f.n]; if(!src) return;
-  const P=PROG.copyexact;
+  /* v1.9.77: texelFetch copy is pixel-for-pixel — into a smaller
+     preview/PiP/thumb target it cropped the bottom-left corner of the
+     full-res frame, pushing the subject right/up off-center. Same-size
+     (deck output) stays exact; different size uv-samples the whole frame. */
+  const P=(T.w===RW&&T.h===RH)?PROG.copyexact:PROG.copy;
   gl.useProgram(P); setTex(P,'u_tex',0,src);
   gl.bindFramebuffer(gl.FRAMEBUFFER,T.fb); gl.viewport(0,0,T.w,T.h);
   quadDraw();
@@ -13442,7 +13446,7 @@ function nodeClLayout(P){
       out.push({p:[(k-(n-1)/2)*P.spacing,(k-(n-1)/2)*P.spacing*0.35,0],r:[0,0,0]});
   }else if(mode===3){
     for(let iy=0;iy<P.cntY;iy++)for(let ix=0;ix<P.cntX;ix++)
-      out.push({p:[(ix-(P.cntX-1)/2)*P.spacing+(iy%2?P.spacing*0.5:0),
+      out.push({p:[(ix-(P.cntX-1)/2)*P.spacing+(iy%2?P.spacing*0.5:0)-P.spacing*0.25,
                    (iy-(P.cntY-1)/2)*P.spacing*0.866,0],r:[0,0,0]});
   }else if(mode===4){
     const n=Math.max(2,P.cntX*4), H=P.radius*1.6;
@@ -14832,7 +14836,7 @@ function neLeaveSub(){
    dimmed full-canvas behind the nodes. Renders the graph itself via
    renderClipSource into a dedicated 480x270 target at ~30fps, paused
    when the tab is hidden or preview is Off. Pref persists. */
-let nePipPref={mode:'pip',opacity:1,corner:'br',w:320};
+let nePipPref={mode:'pip',opacity:1,corner:'br',w:320,fit:'fit'};
 try{ const _pp=JSON.parse(localStorage.getItem('holomapper.nepip.v1')||'null');
   if(_pp&&typeof _pp==='object') nePipPref=Object.assign(nePipPref,_pp); }catch(e){}
 let _nePipT=null,_nePipRead=null,_nePipImg=null,_nePipLast=0,_nePipOff=null;
@@ -14861,6 +14865,8 @@ function nePipApply(){
   pip.style.opacity=nePipPref.opacity;
   bg.style.opacity=nePipPref.opacity;
   const sel=$('nePipMode'); if(sel) sel.value=mode;
+  const fitSel=$('nePipFit'); if(fitSel){ fitSel.value=(nePipPref.fit==='cover'?'cover':'fit');
+    fitSel.style.display=(mode==='bg')?'':'none'; }
   const op=$('nePipOp'); if(op) op.value=Math.round(nePipPref.opacity*100);
   const lbl=$('nepipLbl'); if(lbl) lbl.textContent=nePipLabel();
   if(mode==='pip') nePipPlace();
@@ -14868,6 +14874,7 @@ function nePipApply(){
 function nePipInit(){
   const pip=$('nepip'); if(!pip||pip._wired) return; pip._wired=true;
   $('nePipMode').addEventListener('change',(e)=>{ nePipPref.mode=e.target.value; nePipSave(); nePipApply(); _nePipLast=0; });
+  $('nePipFit').addEventListener('change',(e)=>{ nePipPref.fit=e.target.value; nePipSave(); _nePipLast=0; neBgDraw(); });
   $('nePipOp').addEventListener('input',(e)=>{ nePipPref.opacity=clamp(+e.target.value/100,0.15,1); nePipSave(); nePipApply(); });
   $('nepipX').addEventListener('click',(e)=>{ e.stopPropagation(); nePipPref.mode='off'; nePipSave(); nePipApply(); });
   $('nepipBg').addEventListener('click',(e)=>{ e.stopPropagation(); nePipPref.mode='bg'; nePipSave(); nePipApply(); _nePipLast=0; });
@@ -14915,7 +14922,7 @@ function neBgDraw(){
   const dw=Math.max(2,Math.round(r.width)), dh=Math.max(2,Math.round(r.height));
   if(bg.width!==dw||bg.height!==dh){ bg.width=dw; bg.height=dh; }
   const g=bg.getContext('2d');
-  const sc=Math.max(dw/480,dh/270), w=480*sc, h=270*sc;
+  const sc=(nePipPref.fit==='cover'?Math.max:Math.min)(dw/480,dh/270), w=480*sc, h=270*sc;
   g.clearRect(0,0,dw,dh);
   g.drawImage(_nePipOff,(dw-w)/2,(dh-h)/2,w,h);
 }
@@ -14940,12 +14947,11 @@ function updateNePip(t,now){
   }
   blitTargetFlipped(_nePipT,_nePipRead,_nePipImg);
   if(nePipPref.mode==='bg'){
-    /* v1.9.76 centered cover: object-fit does NOT cover-crop canvas
-       content (it stretched non-uniformly, subject tall + offcenter).
-       Draw explicitly: uniform scale to cover the node canvas, image
-       center == canvas center. Background is screen-fixed: it does not
-       pan/zoom with nodes. Canvas area already excludes header,
-       inspector and bottom bar (it is #necanvas itself). */
+    /* v1.9.77 Background defaults to FIT (contain): the whole 16:9
+       frame letterboxed, image center == canvas center. Cover-crop
+       blew the subject up and cropped its sides, which read as
+       off-center on Joshua's screen even though the mapping was exact.
+       Fit/Cover toggle in the header; background stays screen-fixed. */
     if(!_nePipOff){ _nePipOff=document.createElement('canvas'); _nePipOff.width=480; _nePipOff.height=270; }
     _nePipOff.getContext('2d').putImageData(_nePipImg,0,0);
     neBgDraw();
@@ -14966,6 +14972,8 @@ function buildNodeEd(){
    '<span class="sp"></span>'+
    '<select id="nePipMode" class="nbtn" title="Clip preview while tabbed in: picture-in-picture, dimmed background, or off">'+
    '<option value="pip">Preview: PiP</option><option value="bg">Preview: Background</option><option value="off">Preview: Off</option></select>'+
+   '<select id="nePipFit" class="nbtn" title="Background framing: Fit shows the whole frame centered (letterbox); Cover fills the canvas and crops" style="display:none">'+
+   '<option value="fit">Fit</option><option value="cover">Cover</option></select>'+
    '<input id="nePipOp" type="range" min="15" max="100" step="1" title="Preview opacity">'+
    '<select id="neViewMode" class="nbtn" title="Viewport mode (mesh + SDF)">'+
    NE_VIEW_MODES.map((m,mi)=>'<option value="'+mi+'">'+m+'</option>').join('')+'</select>'+
