@@ -59,8 +59,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1973 */
-try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1973'){u.searchParams.set('v','1973');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
+<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1974 */
+try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1974'){u.searchParams.set('v','1974');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
 <title>HoloMapper</title>
 <style>
 /* ============ HoloMapper — Resolume Arena console language ============
@@ -1568,7 +1568,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.73';
+const APP_VERSION='1.9.74';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -2254,7 +2254,7 @@ function defaultState(){
   for(const id in PARAMS) params[id]=PARAMS[id].def;
   return {
     v:1, clModeV:2, quality:'auto', selLayer:0, sel:{kind:'layer', i:0}, graphs:null,
-    numLayers:4, groups:[], clipSel:[],
+    numLayers:4, groups:[], clipSel:[], clipStack:null,
     layers:[
       {src:0, blend:0, bypass:false, solo:false, ejected:false},
       {src:2, blend:2, bypass:false, solo:false, ejected:false},
@@ -7754,6 +7754,7 @@ function fireClip(i,k){
 }
 function fireClipNow(i,k){
   const src=S.clips[i][k];
+  if(typeof maybeInstallStack==='function') maybeInstallStack(i,k);
   if(src===camIdx()) ensureCamera(); /* v1.9.24: webcam clips start the camera when fired */
   if(src===phoneCamIdx()&&((typeof HM_DEVICE!=='undefined'&&HM_DEVICE&&HM_DEVICE.device==='phone')||camShare.on)) ensureCamera(); /* v1.9.56: standalone phone cam fires live */
   if(src===null||src===undefined){
@@ -7889,6 +7890,180 @@ function dropFxOnLayer(key,i){
   buildDeck();
   if(typeof refreshFxRack==='function') refreshFxRack();
 }
+
+/* ===== v1.9.74 deck-level cloner stacking (bidirectional) =====
+   Drop Cloner 3D on a clip that already has Cloner 3D -> nested.
+   The clip owns a Studio graph (Mesh->Cloner->Cloner->3D Scene->Output);
+   firing / Tab installs it as the layer graph, firing another clip
+   restores the layer's own graph. Building 2+ wired Cloners in Studio
+   on a cloner clip creates the stack back on the deck. */
+const _stackInstalled=Array(MAX_LAYERS).fill(null);
+const _stackStash=Array(MAX_LAYERS).fill(null);
+let _stackSyncGuard=false;
+function ensureClipStacks(){
+  if(!Array.isArray(S.clipStack)) S.clipStack=[];
+  for(let i=0;i<MAX_LAYERS;i++){
+    if(!Array.isArray(S.clipStack[i])) S.clipStack[i]=[];
+    for(let k=0;k<8;k++){
+      const e=S.clipStack[i][k];
+      if(!e||typeof e.n!=='number'||e.n<2||!e.graph||!Array.isArray(e.graph.nodes)||!Array.isArray(e.graph.wires))
+        S.clipStack[i][k]=null;
+    }
+  }
+  return S.clipStack;
+}
+function clipStackAt(i,k){
+  ensureClipStacks();
+  return (S.clipStack[i]&&S.clipStack[i][k])||null;
+}
+function syncGraphParamsToNodes(i,g){
+  if(!g||typeof NTYPES==='undefined') return;
+  for(const nd of g.nodes){
+    const def=NTYPES[nd.type]; if(!def||!def.params) continue;
+    if(!nd.p) nd.p={};
+    for(const pd of def.params){
+      const v=S.params[nodeParamId(i,nd.id,pd.k)];
+      if(typeof v==='number') nd.p[pd.k]=v;
+    }
+  }
+}
+function registerGraphParams(i,g){
+  if(!g||typeof NTYPES==='undefined') return;
+  for(const nd of g.nodes){
+    const def=NTYPES[nd.type]; if(!def||!def.params) continue;
+    if(!nd.p) nd.p={};
+    for(const pd of def.params){
+      regNodeParam(i,nd.id,pd);
+      S.params[nodeParamId(i,nd.id,pd.k)]=(typeof nd.p[pd.k]==='number')?nd.p[pd.k]:pd.def;
+    }
+  }
+}
+function buildStackGraph(i,n,prev){
+  const prevCloners=(prev&&prev.nodes)?prev.nodes.filter(x=>x.type==='clonernode'):[];
+  if(prev&&_stackInstalled[i]!==null) syncGraphParamsToNodes(i,prev);
+  const presets=[
+    {mode:1/5,cntX:2/11,spacing:0.2,radius:0.24,scale:0.3,hueVar:0.35},
+    {mode:0,cntX:2/11,cntY:2/11,cntZ:0,spacing:0.85,scale:0.5,formulaAmt:0.1,hueVar:0.5},
+    {mode:3/5,cntX:2/11,cntY:2/11,spacing:0.7,scale:0.42,hueVar:0.65},
+    {mode:2/5,cntX:5/11,spacing:0.55,scale:0.38,hueVar:0.8}];
+  const g={seq:0,rev:0,nodes:[],wires:[]};
+  const add=(type,x,y,p)=>{ const nd={id:g.seq++,type:type,x:x,y:y,p:p||{}}; g.nodes.push(nd); return nd; };
+  const mesh=add('mesh3d',40,120,{mesh:10/12,scale:0.3,spin:0});
+  const cloners=[];
+  for(let c=0;c<n;c++){
+    const p=Object.assign({},presets[Math.min(c,presets.length-1)],
+      prevCloners[c]?JSON.parse(JSON.stringify(prevCloners[c].p||{})):{});
+    cloners.push(add('clonernode',300+c*260,120,p));
+  }
+  const sx=300+n*260;
+  const mat=add('material3d',300,360,{shading:2/6,metal:0.3,rough:0.3,iri:0.45,hue:0.55,sat:0.85,bright:0.3,emis:0});
+  const light=add('light3d',560,360,{});
+  const env=add('env3d',560,520,{});
+  const cam=add('camera3d',sx,520,{dist:0.72,auto:0.25});
+  const scene=add('scene3d',sx,120,{});
+  const bloom=add('bloom',sx+240,120,{thr:0.55,str:0.18});
+  const out=add('output',sx+480,120,{}); out.locked=true;
+  const wire=(f,t,tp)=>g.wires.push({f:{n:f.id,p:0},t:{n:t.id,p:tp||0}});
+  wire(mesh,cloners[0]);
+  for(let c=1;c<n;c++) wire(cloners[c-1],cloners[c]);
+  wire(cloners[n-1],scene,0); wire(mat,scene,1); wire(light,scene,3);
+  wire(env,scene,4); wire(cam,scene,5); wire(scene,bloom,0); wire(bloom,out,0);
+  return g;
+}
+function installStackGraph(i,k){
+  const e=clipStackAt(i,k); if(!e) return false;
+  if(typeof ensureAllGraphs==='function'&&(!Array.isArray(S.graphs)||!S.graphs[i])) ensureAllGraphs();
+  if(_stackInstalled[i]===k&&S.graphs[i]===e.graph) return true;
+  if(_stackInstalled[i]!==null&&S.graphs[i]) syncGraphParamsToNodes(i,S.graphs[i]);
+  else if(S.graphs[i]&&S.graphs[i]!==e.graph) _stackStash[i]=S.graphs[i];
+  S.graphs[i]=e.graph;
+  if(typeof repairGraph==='function') repairGraph(i,e.graph);
+  registerGraphParams(i,e.graph);
+  _stackInstalled[i]=k;
+  if(typeof invalidateGraph==='function') invalidateGraph(i);
+  return true;
+}
+function uninstallStackGraph(i){
+  if(_stackInstalled[i]===null) return;
+  if(S.graphs[i]) syncGraphParamsToNodes(i,S.graphs[i]);
+  const back=_stackStash[i]||(typeof defaultGraph==='function'?defaultGraph(i):null);
+  _stackStash[i]=null; _stackInstalled[i]=null;
+  if(back){ S.graphs[i]=back;
+    if(typeof repairGraph==='function') repairGraph(i,back);
+    registerGraphParams(i,back);
+    if(typeof invalidateGraph==='function') invalidateGraph(i);
+  }
+}
+function maybeInstallStack(i,k){
+  if(clipStackAt(i,k)) installStackGraph(i,k);
+  else if(_stackInstalled[i]!==null) uninstallStackGraph(i);
+}
+function clearClipStack(i,k){
+  ensureClipStacks();
+  if(S.clipStack[i]) S.clipStack[i][k]=null;
+  if(_stackInstalled[i]===k) uninstallStackGraph(i);
+}
+function stackClonerOnClip(i,k){
+  const cur=clipStackAt(i,k);
+  const n=cur?cur.n+1:2;
+  const graph=buildStackGraph(i,n,cur?cur.graph:null);
+  ensureClipStacks();
+  S.clipStack[i][k]={n:n,graph:graph};
+  S.clips[i][k]=4;
+  if(S.clipBase&&S.clipBase[i]) S.clipBase[i][k]=null;
+  installStackGraph(i,k);
+  saveState(); buildDeck();
+  fireClipNow(i,k);
+  selectClip(i,k);
+  if(typeof queueThumbs==='function') queueThumbs();
+  toast('Cloner \u00d7'+n+' stacked on '+LAYER_NAMES[i]+' clip '+(k+1)+' \u2014 click clip + Tab to see both nodes');
+  return true;
+}
+function unstackClonerClip(i,k){
+  const cur=clipStackAt(i,k); if(!cur) return;
+  if(cur.n>2){
+    const graph=buildStackGraph(i,cur.n-1,cur.graph);
+    S.clipStack[i][k]={n:cur.n-1,graph:graph};
+    installStackGraph(i,k);
+    toast('Cloner \u00d7'+(cur.n-1)+' on '+LAYER_NAMES[i]+' clip '+(k+1));
+  }else{
+    clearClipStack(i,k);
+    toast('Outer cloner removed \u2014 single Cloner 3D');
+  }
+  saveState(); buildDeck();
+  if(typeof queueThumbs==='function') queueThumbs();
+}
+/* Studio -> deck: 2+ wired Cloner nodes on a cloner clip = stacked clip */
+function syncStackFromGraph(i){
+  if(_stackSyncGuard||!S.graphs||!S.graphs[i]) return;
+  const g=S.graphs[i];
+  const wired=new Set(g.wires.map(w=>w.f.n));
+  const count=g.nodes.filter(x=>x.type==='clonernode'&&wired.has(x.id)).length;
+  let k=_stackInstalled[i];
+  if(k===null){
+    if(S.fired[i]!==null&&S.fired[i]!==undefined&&S.clips[i]&&S.clips[i][S.fired[i]]===4) k=S.fired[i];
+    else if(S.sel&&S.sel.kind==='clip'&&S.sel.i===i&&S.clips[i]&&S.clips[i][S.sel.c]===4) k=S.sel.c;
+  }
+  if(k===null||k===undefined) return;
+  ensureClipStacks();
+  const cur=S.clipStack[i][k];
+  if(count>=2){
+    if(!cur||cur.n!==count||cur.graph!==g){
+      const created=!cur;
+      if(!cur&&_stackInstalled[i]===null)
+        _stackStash[i]=(typeof defaultGraph==='function')?defaultGraph(i):null;
+      S.clipStack[i][k]={n:count,graph:g};
+      _stackInstalled[i]=k;
+      buildDeck(); saveState();
+      if(created) toast('Cloner \u00d7'+count+' stacked on '+LAYER_NAMES[i]+' clip '+(k+1));
+    }
+  }else if(cur&&_stackInstalled[i]===k){
+    S.clipStack[i][k]=null;
+    _stackStash[i]=g; _stackInstalled[i]=null;
+    buildDeck(); saveState();
+  }
+}
+
 /* Load a source into a clip cell (finder drag-drop + phone tap-to-place).
    If that cell is the layer's fired clip, the new source takes over the
    layer immediately — assigning alone left the old source playing, which
@@ -7897,6 +8072,9 @@ function assignSourceToClip(i,k,si){
   if(!S.clips[i]||k<0||k>=S.clips[i].length) return false;
   if(!(si>=0&&si<srcCount())) return false;
   const wasFired=!!(S.fired&&S.fired[i]===k);
+  /* v1.9.74: Cloner 3D on a Cloner 3D clip STACKS (nested), never replaces */
+  if(si===4&&S.clips[i][k]===4) return stackClonerOnClip(i,k);
+  clearClipStack(i,k);
   S.clips[i][k]=si;
   if(S.clipBase&&S.clipBase[i]) S.clipBase[i][k]=null;
   saveState(); buildDeck();
@@ -7983,10 +8161,12 @@ function copyClips(cut){
   clipClipboard={mode:cut?'cut':'copy', clips:S.clipSel.map(c=>({
     src:S.clips[c.i][c.k],
     fx:JSON.parse(JSON.stringify((S.clipFx[c.i]&&S.clipFx[c.i][c.k])||[])),
-    base:(S.clipBase&&S.clipBase[c.i]&&S.clipBase[c.i][c.k])?JSON.parse(JSON.stringify(S.clipBase[c.i][c.k])):null
+    base:(S.clipBase&&S.clipBase[c.i]&&S.clipBase[c.i][c.k])?JSON.parse(JSON.stringify(S.clipBase[c.i][c.k])):null,
+    stack:(typeof clipStackAt==='function'&&clipStackAt(c.i,c.k))?JSON.parse(JSON.stringify(clipStackAt(c.i,c.k))):null
   }))};
   if(cut){
     S.clipSel.forEach(c=>{
+      if(typeof clearClipStack==='function') clearClipStack(c.i,c.k);
       S.clips[c.i][c.k]=null;
       if(S.clipFx[c.i]) S.clipFx[c.i][c.k]=[];
       if(S.clipBase&&S.clipBase[c.i]) S.clipBase[c.i][c.k]=null;
@@ -8006,6 +8186,7 @@ function pasteClips(ti,tk){
       S.clips[di][dk]=cc.src;
       if(S.clipFx[di]) S.clipFx[di][dk]=JSON.parse(JSON.stringify(cc.fx));
       if(S.clipBase&&S.clipBase[di]) S.clipBase[di][dk]=cc.base?JSON.parse(JSON.stringify(cc.base)):null;
+      ensureClipStacks(); S.clipStack[di][dk]=cc.stack?JSON.parse(JSON.stringify(cc.stack)):null;
     }
   });
   const n=clipClipboard.clips.length;
@@ -8018,6 +8199,7 @@ function clearSelectedClips(){
   if(!S.clipSel||!S.clipSel.length) return;
   const n=S.clipSel.length;
   S.clipSel.forEach(c=>{
+    if(typeof clearClipStack==='function') clearClipStack(c.i,c.k);
     if(S.clips[c.i]) S.clips[c.i][c.k]=null;
     if(S.clipFx[c.i]) S.clipFx[c.i][c.k]=[];
     if(S.clipBase&&S.clipBase[c.i]) S.clipBase[c.i][c.k]=null;
@@ -8037,7 +8219,8 @@ function packClipCell(i,k){
   return {
     src:(S.clips[i]&&S.clips[i][k]!==undefined)?S.clips[i][k]:null,
     fx:JSON.parse(JSON.stringify((S.clipFx[i]&&S.clipFx[i][k])||[])),
-    base:(S.clipBase&&S.clipBase[i]&&S.clipBase[i][k])?JSON.parse(JSON.stringify(S.clipBase[i][k])):null
+    base:(S.clipBase&&S.clipBase[i]&&S.clipBase[i][k])?JSON.parse(JSON.stringify(S.clipBase[i][k])):null,
+    stack:(typeof clipStackAt==='function'&&clipStackAt(i,k))?JSON.parse(JSON.stringify(clipStackAt(i,k))):null
   };
 }
 function writeClipCell(i,k,rec){
@@ -8045,6 +8228,8 @@ function writeClipCell(i,k,rec){
   S.clips[i][k]=rec?rec.src:null;
   if(S.clipFx[i]) S.clipFx[i][k]=rec?JSON.parse(JSON.stringify(rec.fx||[])):[];
   if(S.clipBase&&S.clipBase[i]) S.clipBase[i][k]=(rec&&rec.base)?JSON.parse(JSON.stringify(rec.base)):null;
+  if(typeof ensureClipStacks==='function'){ ensureClipStacks();
+    S.clipStack[i][k]=(rec&&rec.stack)?JSON.parse(JSON.stringify(rec.stack)):null; }
 }
 function moveClipsDrag(cells, ti, tk){
   const cw=clipCount();
@@ -8218,7 +8403,8 @@ function buildDeck(){
         const tcv=document.createElement('canvas');
         tcv.className='thcv'; tcv.width=THW; tcv.height=THH;
         th.appendChild(tcv);
-        const tlb=el('span','thlab',srcName(src).split(' ')[0]);
+        const _stk=(src===4&&typeof clipStackAt==='function')?clipStackAt(i,k):null;
+        const tlb=el('span','thlab',_stk?('Cloner \u00d7'+_stk.n):srcName(src).split(' ')[0]);
         th.appendChild(tlb);
       }
       th.title=(src===null||src===undefined)
@@ -8322,7 +8508,8 @@ function buildDeck(){
         th.addEventListener('touchend',_tend);
         th.addEventListener('touchcancel',_tend);
       }
-      const cnm=el('div','cname',(src===null||src===undefined)?(base0?('FX \u00B7 '+fxInstLabel(base0)):'empty'):srcName(src));
+      const _stk2=(src===4&&typeof clipStackAt==='function')?clipStackAt(i,k):null;
+      const cnm=el('div','cname',(src===null||src===undefined)?(base0?('FX \u00B7 '+fxInstLabel(base0)):'empty'):(_stk2?('Cloner \u00d7'+_stk2.n):srcName(src)));
       cnm.title='Select clip '+(k+1)+' without triggering';
       cnm.addEventListener('click',(e)=>{
         e.stopPropagation();
@@ -8535,8 +8722,15 @@ function showClipMenu(x,y,i,k,opts){
     bPaste.addEventListener('click',()=>{ hideClipMenu(); pasteClips(i,k); });
     m.appendChild(bPaste);
   }
+  const _stkM=(typeof clipStackAt==='function')?clipStackAt(i,k):null;
+  if(_stkM){
+    const bu=el('button',null,'Remove outer cloner (Cloner \u00d7'+_stkM.n+')');
+    bu.addEventListener('click',()=>{ hideClipMenu(); unstackClonerClip(i,k); });
+    m.appendChild(bu);
+  }
   const bc=el('button',null,'Clear slot'); bc.style.color='#ff7b7b';
   bc.addEventListener('click',()=>{
+    if(typeof clearClipStack==='function') clearClipStack(i,k);
     S.clips[i][k]=null; if(S.fired[i]===k) S.fired[i]=null;
     hideClipMenu(); saveState(); buildDeck(); buildProps();
   });
@@ -8544,7 +8738,7 @@ function showClipMenu(x,y,i,k,opts){
   m.appendChild(el('div','cmsep','Sources'));
   srcOptions().forEach((s,si)=>{
     const b=el('button',null,(si===cur?'\u2713 ':'')+s);
-    b.addEventListener('click',()=>{ S.clips[i][k]=si; hideClipMenu(); saveState(); buildDeck(); buildProps(); });
+    b.addEventListener('click',()=>{ hideClipMenu(); assignSourceToClip(i,k,si); buildProps(); });
     m.appendChild(b);
   });
   m.appendChild(el('div','cmsep','Effects'));
@@ -9809,7 +10003,15 @@ let pvCtx=null;
    produce" render the preview monitor shows. NRUN feedback state is
    snapshotted and restored so live trails stay coherent. Shared by the preview
    monitor and the deck thumbnail queue. */
-function renderClipSource(i,t,src,T){
+function renderClipSource(i,t,src,T,k){
+  const _stk=(typeof k==='number'&&typeof clipStackAt==='function')?clipStackAt(i,k):null;
+  if(_stk&&_stackInstalled[i]!==k){
+    const prev=_stackInstalled[i];
+    installStackGraph(i,k);
+    try{ renderClipSource(i,t,src,T); }
+    finally{ if(prev!==null) installStackGraph(i,prev); else uninstallStackGraph(i); }
+    return;
+  }
   if(useGraph(i)){
     const savedFb=_pvSavedFb;
     for(const k in savedFb) delete savedFb[k];
@@ -9847,7 +10049,7 @@ function updatePreview(t){
   if(!pvT){ pvT=makeTarget8(480,270); pvRead=new Uint8Array(480*270*4); }
   ensureFxChains();
   if(typeof src==='number'){
-    renderClipSource(i,t,src,pvT);
+    renderClipSource(i,t,src,pvT,sel.c);
     /* v1.9.65: preview shows what firing produces — clip FX + layer FX
        included (feedback included; per-size state keeps output trails
        and preview trails independent). */
@@ -9887,7 +10089,8 @@ const thumbQueued={};  /* key -> true while queued (dedupe) */
 const thumbQueue=[];
 function thumbKey(i,k,src){
   const g=S.graphs&&S.graphs[i];
-  return i+','+k+','+src+','+((g&&g.rev)||0);
+  const stk=(typeof clipStackAt==='function')?clipStackAt(i,k):null;
+  return i+','+k+','+src+','+((g&&g.rev)||0)+(stk?(',x'+stk.n+','+((stk.graph&&stk.graph.rev)||0)):'');
 }
 function queueThumbs(){
   thumbQueue.length=0;
@@ -9923,8 +10126,9 @@ function pumpThumbs(t,n){
       var _byp=S.layers[q.i]&&S.layers[q.i].bypass;
       var _graph=S.graphs&&S.graphs[q.i];
       if(S.layers[q.i])S.layers[q.i].bypass=false;
-      if(S.graphs)S.graphs[q.i]=null;
-      try{ renderClipSource(q.i,t,q.src,thT); }
+      const _qStk=(typeof clipStackAt==='function')?clipStackAt(q.i,q.k):null;
+      if(S.graphs&&!_qStk)S.graphs[q.i]=null;
+      try{ renderClipSource(q.i,t,q.src,thT,q.k); }
       finally{
         if(S.layers[q.i])S.layers[q.i].bypass=_byp;
         if(S.graphs)S.graphs[q.i]=_graph;
@@ -11595,7 +11799,7 @@ function snapshot(){
     postBypass:S.postBypass, strobeOn:S.strobeOn, strobeMode:S.strobeMode, strobeDiv:S.strobeDiv, beatSync:S.beatSync,
     bpm:S.bpm, snap:S.snap||'bar', macros:S.macros, pluginCode:S.pluginCode, pluginUniforms:S.pluginUniforms, imports:S.imports, midi:S.midi, keys:(Array.isArray(S.keys)?S.keys:[]),
     bltype:S.bltype||'black', ghue:S.ghue||0, gspeed:(S.gspeed===undefined?1:S.gspeed), gspeedMin:S.gspeedMin, gspeedMax:S.gspeedMax,
-    mods:S.mods, graphs:S.graphs, slices:S.slices, clModeV:S.clModeV||2
+    mods:S.mods, graphs:S.graphs, clipStack:(typeof ensureClipStacks==='function'?ensureClipStacks():S.clipStack), slices:S.slices, clModeV:S.clModeV||2
   }));
 }
 function applySnapshot(snap){
@@ -11637,6 +11841,9 @@ function applySnapshot(snap){
   S.keys=(typeof sanitizeKeys==='function')?sanitizeKeys(snap.keys):(Array.isArray(snap.keys)?snap.keys:[]);
   S.mods=sanitizeMods(snap.mods);
   S.graphs=sanitizeGraphs(snap.graphs); ensureAllGraphs(); /* v1.3: node graphs */
+  S.clipStack=snap.clipStack||null; ensureClipStacks();
+  for(let li=0;li<MAX_LAYERS;li++){ _stackInstalled[li]=null; _stackStash[li]=null;
+    if(S.fired[li]!==null&&S.fired[li]!==undefined) maybeInstallStack(li,S.fired[li]); }
   if(Array.isArray(snap.pluginUniforms)) S.pluginUniforms=snap.pluginUniforms;
   if(typeof snap.pluginCode==='string' && snap.pluginCode!==S.pluginCode){
     S.pluginCode=snap.pluginCode; compilePlugin(true);
@@ -13062,6 +13269,7 @@ function graphKey(i){
   return g.nodes.length+':'+g.wires.length+':'+(g.rev||0);
 }
 function touchGraph(i){ const g=S.graphs[i]; g.rev=(g.rev||0)+1;
+  if(typeof syncStackFromGraph==='function') syncStackFromGraph(i);
   if(typeof neNav!=='undefined'&&neOpen&&i===neLayer&&neNav.length)
     neNav[neNav.length-1].node.sub.rev=(neNav[neNav.length-1].node.sub.rev||0)+1;
   invalidateGraph(i); }
@@ -14658,6 +14866,7 @@ function openNodes(i,dive){
   if(window.HM_DEVICE&&HM_DEVICE.device==='phone') return;
   if(typeof closeClipInspector==='function') closeClipInspector(); /* deck inspector has no meaning in node view */
   buildNodeEd();
+  if(dive&&typeof dive.c==='number'&&typeof maybeInstallStack==='function') maybeInstallStack(i,dive.c);
   neView[neLayer]={x:nePan.x,y:nePan.y,z:neZoom};
   neLayer=i;
   neDive=(dive&&dive.src!==null&&dive.src!==undefined)?{i:i,c:dive.c,src:dive.src}:null;
@@ -14665,7 +14874,7 @@ function openNodes(i,dive){
   neSel=null; neSelSet.clear(); neNav=[]; neDragWire=null; closePalette(); neCrumb();
   $('nodeed').style.display='flex'; neOpen=true;
   $('neTitle').textContent=neDive?
-    ('Clip '+LAYER_NAMES[i]+' \u00B7 C'+(neDive.c+1)+' ('+srcName(neDive.src)+') \u2014 HoloMapper Studio'):
+    ('Clip '+LAYER_NAMES[i]+' \u00B7 C'+(neDive.c+1)+' ('+((typeof clipStackAt==='function'&&clipStackAt(i,neDive.c))?('Cloner \u00d7'+clipStackAt(i,neDive.c).n):srcName(neDive.src))+') \u2014 HoloMapper Studio'):
     ('Layer '+LAYER_NAMES[i]+' \u2014 HoloMapper Studio');
   drawNodes(); drawWires(); applyNeTransform(); renderNodeProps(null);
   if(neAfTimer) clearInterval(neAfTimer);
@@ -14676,6 +14885,8 @@ function closeNodes(){
   neView[neLayer]={x:nePan.x,y:nePan.y,z:neZoom};
   neOpen=false; neSel=null; neDragWire=null; neDive=null;
   $('nodeed').style.display='none';
+  if(typeof syncStackFromGraph==='function') syncStackFromGraph(neLayer);
+  buildDeck();
   closePalette();
   if(typeof queueThumbs==='function') queueThumbs(); /* graph edits may have changed thumbs */
   if(neAfTimer){ clearInterval(neAfTimer); neAfTimer=null; }
