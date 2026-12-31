@@ -59,8 +59,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1975 */
-try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1975'){u.searchParams.set('v','1975');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
+<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1976 */
+try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1976'){u.searchParams.set('v','1976');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
 <title>HoloMapper</title>
 <style>
 /* ============ HoloMapper — Resolume Arena console language ============
@@ -760,7 +760,7 @@ html[data-device="phone"] .srcrow{min-height:48px;font-size:14px}
 .ndot{width:9px;height:9px;border-radius:50%;flex:none;}
 
 /* v1.9.75 Studio PiP / background clip preview */
-#nebg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:0;display:none;filter:brightness(.6) saturate(.85);}
+#nebg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;display:none;filter:brightness(.6) saturate(.85);}
 #newires{z-index:1;} #neworld{z-index:2;}
 #nepip{position:absolute;z-index:9;background:#0a0c11;border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.7);display:none;}
 #nepip.snap{transition:left .18s ease,top .18s ease;}
@@ -1582,7 +1582,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.75';
+const APP_VERSION='1.9.76';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -14835,7 +14835,7 @@ function neLeaveSub(){
 let nePipPref={mode:'pip',opacity:1,corner:'br',w:320};
 try{ const _pp=JSON.parse(localStorage.getItem('holomapper.nepip.v1')||'null');
   if(_pp&&typeof _pp==='object') nePipPref=Object.assign(nePipPref,_pp); }catch(e){}
-let _nePipT=null,_nePipRead=null,_nePipImg=null,_nePipLast=0;
+let _nePipT=null,_nePipRead=null,_nePipImg=null,_nePipLast=0,_nePipOff=null;
 function nePipSave(){ try{ localStorage.setItem('holomapper.nepip.v1',JSON.stringify(nePipPref)); }catch(e){} }
 function nePipLabel(){
   if(neDive){
@@ -14906,7 +14906,18 @@ function nePipInit(){
     document.addEventListener('pointerup',up);
   });
   pip.addEventListener('pointerdown',(e)=>e.stopPropagation());
-  window.addEventListener('resize',()=>{ if(neOpen&&nePipPref.mode==='pip') nePipPlace(); });
+  window.addEventListener('resize',()=>{ if(!neOpen) return; if(nePipPref.mode==='pip') nePipPlace(); if(nePipPref.mode==='bg'){ _nePipLast=0; neBgDraw(); } });
+}
+function neBgDraw(){
+  if(!_nePipOff) return;
+  const bg=$('nebg'), cv=$('necanvas'); if(!bg||!cv) return;
+  const r=cv.getBoundingClientRect();
+  const dw=Math.max(2,Math.round(r.width)), dh=Math.max(2,Math.round(r.height));
+  if(bg.width!==dw||bg.height!==dh){ bg.width=dw; bg.height=dh; }
+  const g=bg.getContext('2d');
+  const sc=Math.max(dw/480,dh/270), w=480*sc, h=270*sc;
+  g.clearRect(0,0,dw,dh);
+  g.drawImage(_nePipOff,(dw-w)/2,(dh-h)/2,w,h);
 }
 function updateNePip(t,now){
   if(nePipPref.mode==='off'||document.hidden) return;
@@ -14928,8 +14939,20 @@ function updateNePip(t,now){
     _nePipImg=off.getContext('2d').createImageData(480,270);
   }
   blitTargetFlipped(_nePipT,_nePipRead,_nePipImg);
-  const dest=(nePipPref.mode==='bg')?$('nebg'):$('nepipscreen');
-  if(dest) dest.getContext('2d').putImageData(_nePipImg,0,0);
+  if(nePipPref.mode==='bg'){
+    /* v1.9.76 centered cover: object-fit does NOT cover-crop canvas
+       content (it stretched non-uniformly, subject tall + offcenter).
+       Draw explicitly: uniform scale to cover the node canvas, image
+       center == canvas center. Background is screen-fixed: it does not
+       pan/zoom with nodes. Canvas area already excludes header,
+       inspector and bottom bar (it is #necanvas itself). */
+    if(!_nePipOff){ _nePipOff=document.createElement('canvas'); _nePipOff.width=480; _nePipOff.height=270; }
+    _nePipOff.getContext('2d').putImageData(_nePipImg,0,0);
+    neBgDraw();
+  }else{
+    const dest=$('nepipscreen');
+    if(dest) dest.getContext('2d').putImageData(_nePipImg,0,0);
+  }
   const lbl=$('nepipLbl');
   if(lbl&&lbl.textContent!==nePipLabel()) lbl.textContent=nePipLabel();
 }
