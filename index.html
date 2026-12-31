@@ -59,8 +59,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>/* force fresh load: if no timestamp, add one (preserve other params) */
-if(!location.search.includes('t=')){var u=new URL(location.href);u.searchParams.set('t',Date.now());location.replace(u.toString());}</script>
+<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1973 */
+try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1973'){u.searchParams.set('v','1973');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
 <title>HoloMapper</title>
 <style>
 /* ============ HoloMapper — Resolume Arena console language ============
@@ -716,16 +716,26 @@ html[data-device="phone"] .srcrow{min-height:48px;font-size:14px}
 .nports{position:absolute;inset:0;pointer-events:none;}
 .nport{position:absolute;width:16px;height:16px;border-radius:50%;pointer-events:auto;cursor:crosshair;z-index:3;
   background:#0a0c11;border:2px solid #7c6cf0;transform:translateY(-50%);}
-.nport::after{content:'';position:absolute;inset:-11px;border-radius:50%;}
+.nport::after{content:'';position:absolute;inset:-6px -15px;border-radius:50%;}
 .nport.in{left:-9px;}
 .nport.out{right:-9px;border-color:#22d3ee;}
 .nport:hover{box-shadow:0 0 10px currentColor;}
 .nnode.sel{z-index:6;}
+.nnode.droptarget{border-color:#34d399;box-shadow:0 0 0 3px rgba(52,211,153,.55),0 0 26px rgba(52,211,153,.85);z-index:7;}
+.nnode.dropbad{border-color:#f0524d;box-shadow:0 0 0 3px rgba(240,82,77,.45),0 0 20px rgba(240,82,77,.7);z-index:7;}
+.nnode.droptarget::after,.nnode.dropbad::after{content:attr(data-drop);position:absolute;left:50%;top:-30px;
+  transform:translateX(-50%);white-space:nowrap;font-size:11px;font-weight:700;padding:3px 9px;border-radius:5px;
+  background:#064e3b;color:#a7f3d0;border:1px solid #34d399;pointer-events:none;z-index:8;}
+.nnode.dropbad::after{background:#450a0a;color:#fecaca;border-color:#f0524d;}
+#nepalghost{position:fixed;z-index:80;pointer-events:none;background:#12151d;border:1px solid #34d399;
+  border-radius:8px;padding:7px 12px;font-size:12px;font-weight:700;color:var(--txt);
+  box-shadow:0 8px 26px rgba(0,0,0,.65);transform:translate(-50%,-50%);opacity:.92;}
 #neworld.wiring .nport.valid{border-color:#34d399;background:#064e3b;
   box-shadow:0 0 0 4px rgba(52,211,153,.35),0 0 14px rgba(52,211,153,.9);}
 #neworld.wiring .nport.snap{border-color:#fff;background:#34d399;
   box-shadow:0 0 0 7px rgba(52,211,153,.5),0 0 20px rgba(52,211,153,1);}
-#neworld.wiring .nport.invalid{opacity:.25;}
+#neworld.wiring .nport.invalid{opacity:.15;transform:translateY(-50%) scale(.72);}
+#neworld.wiring .nnode.wiretarget{border-color:rgba(52,211,153,.75);}
 .nplab{position:absolute;font-size:9px;color:var(--dim);transform:translateY(-50%);white-space:nowrap;pointer-events:none;}
 .nplab.in{left:10px;}
 .nplab.out{right:10px;}
@@ -1558,7 +1568,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.72';
+const APP_VERSION='1.9.73';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -12207,7 +12217,7 @@ const NTYPES={
       {k:'src',label:'Source',kind:'discrete',def:0,
        opts:['Layer Input','Tunnel','Flow Field','Nebula','Plugin','Cloner 3D']},
     ]},
-  cloner3d:{label:'Cloner 3D (layer)',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
+  cloner3d:{label:'Layer Cloner \u00b7 tex out',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
     params:[]},
   particles3d:{label:'Particles 3D',group:'Source',color:'#22d3ee',outs:[NPORT_TEX],
     params:[
@@ -12277,7 +12287,7 @@ const NTYPES={
       {k:'hueVar',label:'Hue Variation',def:0,fmt:v=>Math.round(v*100)+'%'},
     ]},
   material3d:{label:'Material',group:'Material',color:'#f472b6',
-    ins:[{label:'color tex'},{label:'rough tex'},{label:'glow tex'},{label:'disp tex'}],outs:[NPORT_MAT],
+    ins:[{label:'color tex'},{label:'rough tex'},{label:'glow tex'},{label:'disp tex'}],outs:[{label:'material',kind:'mat'}],
     params:[
       {k:'shader',label:'Shader',kind:'discrete',def:0,
        opts:['Standard Lit','Fresnel Glow','Plasma']},
@@ -12307,7 +12317,7 @@ const NTYPES={
       {k:'mapOffY',label:'Map Offset Y',def:0.5,map:v=>(v-0.5)*2,fmt:v=>((v-0.5)*2).toFixed(2)},
       {k:'mapRot',label:'Map Rotation',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
     ]},
-  scene3d:{label:'3D Scene',group:'Render',color:'#22d3ee',ins:[{label:'mesh',kind:'mesh'},{label:'material',kind:'mat'},{label:'backdrop'},{label:'lights',kind:'light'},{label:'environment',kind:'env'},{label:'camera',kind:'camera'}],outs:[NPORT_TEX],
+  scene3d:{label:'3D Scene',group:'Render',color:'#22d3ee',ins:[{label:'mesh',kind:'mesh'},{label:'material',kind:'mat'},{label:'backdrop tex'},{label:'lights',kind:'light'},{label:'environment',kind:'env'},{label:'camera',kind:'camera'}],outs:[NPORT_TEX],
     params:[
       {k:'dist',label:'Cam Distance',def:0.3,map:v=>2.2+v*7,fmt:v=>(2.2+v*7).toFixed(1)+'m'},
       {k:'az',label:'Cam Orbit',def:0.5,map:v=>(v-0.5)*360,fmt:v=>Math.round((v-0.5)*360)+'\u00B0'},
@@ -14618,7 +14628,7 @@ function buildNodeEd(){
    '<div id="nemain"><div id="necanvas"><svg id="newires"></svg><div id="neworld"></div>'+
    '<div id="nepal" style="display:none"></div></div>'+
    '<div id="neprops"></div></div>'+
-   '<div id="nebar">drag: pan &middot; wheel: zoom &middot; double-click canvas: add node (search) &middot; Shift-click: multi-select &middot; Ctrl+G: group subnetwork &middot; double-click subnetwork: enter &middot; Del: delete &middot; Ctrl+D: duplicate &middot; ESC / Tab: Live</div>';
+   '<div id="nebar">drag a node ONTO another node to stack/wire it &middot; drag ports to wire &middot; drag: pan &middot; wheel: zoom &middot; double-click canvas: add node (search) &middot; Shift-click: multi-select &middot; Ctrl+G: group subnetwork &middot; double-click subnetwork: enter &middot; Del: delete &middot; Ctrl+D: duplicate &middot; ESC / Tab: Live</div>';
   document.body.appendChild(root);
   $('neBack').addEventListener('click',closeNodes);
   $('neAdd').addEventListener('click',(e)=>{ openPalette(neCanvasCenter()); e.stopPropagation(); });
@@ -14731,6 +14741,7 @@ function nodeTitle(i,nd){
     return sv===0?('Source \u00B7 '+srcName(followSrc)):('Source \u00B7 '+srcName(sv-1));
   }
   if(nd.type==='lfo') return 'LFO '+MOD_LETTERS[nd.mod];
+  if(nd.type==='cloner3d') return 'Layer Cloner \u00b7 tex (can\u2019t stack)';
   if(nd.type==='clonernode'){
     const m=['Grid','Radial','Linear','Honeycomb','Spline','Object']
       [Math.round(eff(nodeParamId(i,nd.id,'mode'))*5)];
@@ -14793,6 +14804,7 @@ function drawNodes(){
       }
       neSelSet=new Set([nd.id]);
       neSelect({kind:'node',nid:nd.id});
+      neStartNodeDrag(e,i,nd,d); /* whole body drags, so you can drop it on another node */
     });
     d.addEventListener('dblclick',(e)=>{
       if(nd.type==='subnetwork'&&!neNav.length){ e.stopPropagation(); neEnterSub(nd); }
@@ -15013,6 +15025,168 @@ function neDuplicateSel(){
   }
   drawNodes();
 }
+
+/* ----- drop-on-node stacking (v1.9.73) -----
+   Joshua's model: drag a Cloner ONTO another Cloner and it stacks.
+   Drop C on B  =>  B -> C (stacked on top = downstream), and if B
+   already fed D, C inserts: B -> C -> D. If only C->B is type-valid
+   (Mesh on Cloner, Cloner on 3D Scene), C inserts before B instead:
+   A -> C -> B. Palette items drag the same way. */
+function nePortKind(p){ return (p&&p.kind)||'tex'; }
+function neKindScore(k){ return {mesh:5,mat:4,light:3,env:3,camera:3,tex:1}[k]||2; }
+function neStackPlan(dragType,targetType,dragId,targetId){
+  if(dragId!==undefined&&dragId===targetId) return null;
+  const dd=NTYPES[dragType], td=NTYPES[targetType];
+  if(!dd||!td) return null;
+  const pairs=[];
+  (td.outs||[]).forEach((op,oi)=>(dd.ins||[]).forEach((ip,ii)=>{
+    if(nePortKind(op)===nePortKind(ip))
+      pairs.push({dir:'after',fp:oi,tp:ii,kind:nePortKind(op)}); }));
+  (dd.outs||[]).forEach((op,oi)=>(td.ins||[]).forEach((ip,ii)=>{
+    if(nePortKind(op)===nePortKind(ip))
+      pairs.push({dir:'before',fp:oi,tp:ii,kind:nePortKind(op)}); }));
+  if(!pairs.length){
+    /* mesh out dropped on a tex input: auto-insert a 3D Scene */
+    const mo=(dd.outs||[]).findIndex(p=>nePortKind(p)==='mesh');
+    const ti=(td.ins||[]).findIndex(p=>nePortKind(p)==='tex');
+    if(mo>=0&&ti>=0) return {dir:'before',fp:mo,tp:ti,kind:'mesh',convert:true};
+    return null;
+  }
+  /* specific kinds (mesh/mat/...) beat tex side-inputs; then prefer
+     target -> dragged (stacked on top) */
+  pairs.sort((a,b)=>(neKindScore(b.kind)-neKindScore(a.kind))||
+    ((a.dir==='after'?0:1)-(b.dir==='after'?0:1)));
+  return pairs[0];
+}
+function neNodeHeight(nd){
+  const def=NTYPES[nd.type];
+  const n=Math.max((def.ins||[]).length,(def.outs||[]).length,1);
+  return 46+n*24;
+}
+function neDropTargetAt(e,excludeIds){
+  /* node whose body is under the pointer (world coords), topmost last */
+  const r=$('necanvas').getBoundingClientRect();
+  const w=neScreenToWorld(e.clientX-r.left,e.clientY-r.top);
+  const g=neGraph(); let hit=null;
+  for(const nd of g.nodes){
+    if(excludeIds&&excludeIds.has(nd.id)) continue;
+    if(w.x>=nd.x-8&&w.x<=nd.x+NE_W+8&&w.y>=nd.y-8&&w.y<=nd.y+neNodeHeight(nd)+8) hit=nd;
+  }
+  return hit;
+}
+function neMarkDropTarget(target,plan,dragLabel){
+  document.querySelectorAll('#neworld .nnode.droptarget,#neworld .nnode.dropbad')
+    .forEach(d=>{ d.classList.remove('droptarget','dropbad'); d.removeAttribute('data-drop'); });
+  if(!target) return;
+  const d=document.querySelector('#neworld .nnode[data-nid="'+target.id+'"]');
+  if(!d) return;
+  const tLabel=NTYPES[target.type].label;
+  if(plan){
+    d.classList.add('droptarget');
+    d.dataset.drop=plan.convert
+      ?'Stack via 3D Scene: '+dragLabel+' \u2192 Scene \u2192 '+tLabel
+      :'Stack: '+(plan.dir==='after'?tLabel+' \u2192 '+dragLabel
+                                                 :dragLabel+' \u2192 '+tLabel);
+  }else{
+    d.classList.add('dropbad');
+    d.dataset.drop=dragLabel+' can\u2019t stack on '+tLabel;
+  }
+}
+function neInsertSceneBetween(fromId,fromPort,toId,toPort){
+  const g=neGraph(), f=neNode(neLayer,fromId), t=neNode(neLayer,toId);
+  if(!f||!t) return null;
+  const snapshot=JSON.stringify(g.wires);
+  const scene=addNode(neLayer,'scene3d',(f.x+t.x)/2+84,(f.y+t.y)/2+20);
+  if(!scene) return null;
+  nePlaceBeside(scene,t,'before');
+  if(addWire(neLayer,fromId,fromPort,scene.id,0)!=='ok'||
+     addWire(neLayer,scene.id,0,toId,toPort)!=='ok'){
+    g.wires=JSON.parse(snapshot); deleteNode(neLayer,scene.id); return null;
+  }
+  drawNodes(); drawWires(); saveState();
+  return scene;
+}
+function nePlaceBeside(nd,target,dir){
+  /* logical stack, visual side-by-side: both nodes stay visible */
+  const g=neGraph(), dx=dir==='after'?NE_W+72:-(NE_W+72);
+  const cand=[[dx,0],[dx,132],[dx,-132],[dx*2,0],[dx,264],[dx,-264],[0,150],[0,-150]];
+  for(const [ox,oy] of cand){
+    const x=target.x+ox, y=target.y+oy;
+    const hit=g.nodes.some(n=>n.id!==nd.id&&Math.abs(n.x-x)<NE_W+14&&Math.abs(n.y-y)<104);
+    if(!hit){ nd.x=Math.round(x); nd.y=Math.round(y); return; }
+  }
+  nd.x=Math.round(target.x+dx); nd.y=Math.round(target.y);
+}
+function neStackOnto(dragNd,targetNd){
+  /* returns {ok,msg} — wires dragNd into targetNd's chain */
+  const g=neGraph(), i=neLayer;
+  const dLabel=NTYPES[dragNd.type].label, tLabel=NTYPES[targetNd.type].label;
+  const plan=neStackPlan(dragNd.type,targetNd.type,dragNd.id,targetNd.id);
+  if(plan&&plan.convert){
+    const scene=neInsertSceneBetween(dragNd.id,plan.fp,targetNd.id,plan.tp);
+    if(!scene) return {ok:false,msg:'Could not insert a 3D Scene there \u2014 nothing changed.'};
+    nePlaceBeside(dragNd,scene,'before');
+    drawNodes(); drawWires(); saveState();
+    neSelect({kind:'node',nid:dragNd.id});
+    return {ok:true,msg:'Inserted 3D Scene: '+dLabel+' mesh \u2192 3D Scene \u2192 '+tLabel+
+      ' (mesh can\u2019t go straight into a tex input).'};
+  }
+  if(!plan&&(dragNd.type==='cloner3d'||targetNd.type==='cloner3d'))
+    return {ok:false,msg:'That\u2019s the Layer Cloner \u2014 tex out, no input, it can\u2019t stack. '+
+      'Use Cloner (Mesh group, mesh in \u2192 mesh out) and drag one onto another.'};
+  if(!plan) return {ok:false,msg:dLabel+' can\u2019t stack on '+tLabel+
+    ' \u2014 no matching ports ('+dLabel+' out: '+
+    ((NTYPES[dragNd.type].outs||[]).map(p=>nePortKind(p)).join('/')||'none')+
+    ', '+tLabel+' in: '+((NTYPES[targetNd.type].ins||[]).map(p=>nePortKind(p)).join('/')||'none')+').'};
+  const already=g.wires.find(w=>(w.f.n===dragNd.id&&w.t.n===targetNd.id)||
+                                 (w.f.n===targetNd.id&&w.t.n===dragNd.id));
+  if(already){
+    const f=neNode(i,already.f.n), t=neNode(i,already.t.n);
+    nePlaceBeside(dragNd,targetNd,already.f.n===targetNd.id?'after':'before');
+    drawNodes(); drawWires(); saveState();
+    return {ok:true,msg:'Already stacked: '+NTYPES[f.type].label+' \u2192 '+NTYPES[t.type].label+'.'};
+  }
+  const snapshot=JSON.stringify(g.wires);
+  const fail=(why)=>{ g.wires=JSON.parse(snapshot); drawWires();
+    return {ok:false,msg:'Stack failed ('+why+') \u2014 nothing changed.'}; };
+  let inserted='';
+  if(plan.dir==='after'){
+    /* B -> C, and C takes over B's downstream on that port: B -> C -> D */
+    const down=g.wires.filter(w=>w.f.n===targetNd.id&&w.f.p===plan.fp&&w.t.n!==dragNd.id);
+    let res=addWire(i,targetNd.id,plan.fp,dragNd.id,plan.tp);
+    if(res!=='ok') return fail(res==='cycle'?'would make a cycle':res);
+    for(const w of down){
+      const dn=neNode(i,w.t.n); if(!dn) continue;
+      const outIdx=(NTYPES[dragNd.type].outs||[]).findIndex(p=>
+        nePortKind(p)===nePortKind((NTYPES[dn.type].ins||[])[w.t.p]));
+      if(outIdx<0) continue;
+      res=addWire(i,dragNd.id,outIdx,w.t.n,w.t.p);
+      if(res!=='ok') return fail(res==='cycle'?'would make a cycle':res);
+      inserted=' (inserted before '+NTYPES[dn.type].label+')';
+    }
+  }else{
+    /* C -> B, and B's old upstream feeds C first: A -> C -> B */
+    const up=g.wires.find(w=>w.t.n===targetNd.id&&w.t.p===plan.tp&&w.f.n!==dragNd.id);
+    if(up){
+      const un=neNode(i,up.f.n);
+      const inIdx=un?(NTYPES[dragNd.type].ins||[]).findIndex(p=>
+        nePortKind(p)===nePortKind((NTYPES[un.type].outs||[])[up.f.p])):-1;
+      if(un&&inIdx>=0){
+        const res=addWire(i,up.f.n,up.f.p,dragNd.id,inIdx);
+        if(res!=='ok') return fail(res==='cycle'?'would make a cycle':res);
+        inserted=' (inserted after '+NTYPES[un.type].label+')';
+      }
+    }
+    const res=addWire(i,dragNd.id,plan.fp,targetNd.id,plan.tp);
+    if(res!=='ok') return fail(res==='cycle'?'would make a cycle':res);
+  }
+  nePlaceBeside(dragNd,targetNd,plan.dir);
+  drawNodes(); drawWires(); saveState();
+  neSelect({kind:'node',nid:dragNd.id});
+  return {ok:true,msg:'Stacked: '+(plan.dir==='after'?tLabel+' \u2192 '+dLabel
+    :dLabel+' \u2192 '+tLabel)+inserted+'.'};
+}
+let nePalDrag=null, nePalSuppressClick=0;
 /* ----- pointer interactions ----- */
 function neCanvasDown(e){
   if(e.target.closest('.nnode')||e.target.closest('.nport')||e.target.closest('#nepal')||e.target.closest('.wirehit')) return;
@@ -15041,6 +15215,7 @@ function neWireKind(dw){
 function neMarkWireTargets(){
   const w=$('neworld'); if(!w) return;
   w.classList.toggle('wiring',!!neDragWire);
+  w.querySelectorAll('.nnode.wiretarget').forEach(d=>d.classList.remove('wiretarget'));
   if(!neDragWire) return;
   const kind=neWireKind(neDragWire), wantDir=neDragWire.dir==='out'?'in':'out';
   w.querySelectorAll('.nport').forEach(pt=>{
@@ -15050,6 +15225,7 @@ function neMarkWireTargets(){
     const ok=pt.dataset.dir===wantDir&&nid!==neDragWire.nid&&(((p&&p.kind)||'tex')===kind);
     pt.classList.toggle('valid',!!ok);
     pt.classList.toggle('invalid',!ok);
+    if(ok) ndEl.classList.add('wiretarget');
   });
 }
 function neSnapPort(e){
@@ -15099,6 +15275,27 @@ function nePointerMove(e){
       d.d.style.left=d.nd.x+'px'; d.d.style.top=d.nd.y+'px';
     }
     drawWires();
+    if(d.moved&&Object.keys(d.origins||{}).length===1){
+      const tgt=neDropTargetAt(e,new Set([d.nd.id]));
+      d.dropTarget=tgt?tgt.id:null;
+      neMarkDropTarget(tgt,tgt?neStackPlan(d.nd.type,tgt.type,d.nd.id,tgt.id):null,
+        NTYPES[d.nd.type].label);
+    }
+    return;
+  }
+  if(nePalDrag){
+    const pd=nePalDrag;
+    if(Math.hypot(e.clientX-pd.sx,e.clientY-pd.sy)>7) pd.moved=true;
+    if(pd.moved){
+      if(!pd.ghost){
+        pd.ghost=el('div','',NTYPES[pd.type].label); pd.ghost.id='nepalghost';
+        document.body.appendChild(pd.ghost);
+      }
+      pd.ghost.style.left=e.clientX+'px'; pd.ghost.style.top=e.clientY+'px';
+      const tgt=neDropTargetAt(e,null);
+      pd.dropTarget=tgt?tgt.id:null;
+      neMarkDropTarget(tgt,tgt?neStackPlan(pd.type,tgt.type):null,NTYPES[pd.type].label);
+    }
     return;
   }
   if(neDragWire){
@@ -15112,8 +15309,56 @@ function nePointerMove(e){
 }
 function nePointerUp(e){
   if(nePanning){ nePanning=null; saveState(); return; }
+  if(nePalDrag){
+    const pd=nePalDrag; nePalDrag=null;
+    if(pd.ghost) pd.ghost.remove();
+    neMarkDropTarget(null);
+    if(pd.moved){
+      nePalSuppressClick=Date.now();
+      const tgt=pd.dropTarget!==null&&pd.dropTarget!==undefined
+        ?neNode(neLayer,pd.dropTarget):null;
+      const r=$('necanvas').getBoundingClientRect();
+      const inCanvas=e.clientX>=r.left&&e.clientX<=r.right&&
+                     e.clientY>=r.top&&e.clientY<=r.bottom;
+      if(tgt){
+        const plan=neStackPlan(pd.type,tgt.type);
+        if(!plan){
+          toast(NTYPES[pd.type].label+' can\u2019t stack on '+NTYPES[tgt.type].label+
+            ' \u2014 no matching ports. Node not added.');
+        }else{
+          const nd=addNode(neLayer,pd.type,tgt.x+84,tgt.y+20);
+          if(nd){ const res=neStackOnto(nd,tgt); toast(res.msg); }
+          closePalette();
+        }
+      }else if(inCanvas){
+        const w=neScreenToWorld(e.clientX-r.left,e.clientY-r.top);
+        addNode(neLayer,pd.type,w.x,w.y);
+        closePalette();
+      }
+    }
+    return;
+  }
   if(neNodeDrag){
     const d=neNodeDrag; neNodeDrag=null;
+    neMarkDropTarget(null);
+    if(d.moved&&d.dropTarget!==null&&d.dropTarget!==undefined&&
+       Object.keys(d.origins||{}).length===1){
+      const tgt=neNode(neLayer,d.dropTarget);
+      if(tgt&&tgt.id!==d.nd.id){
+        const res=neStackOnto(d.nd,tgt);
+        if(!res.ok){
+          /* incompatible: put it back where it was, say why */
+          for(const id of Object.keys(d.origins||{})){
+            const n=neNode(neLayer,+id);
+            if(n){ n.x=d.origins[id].x; n.y=d.origins[id].y; }
+          }
+          drawNodes(); drawWires();
+        }
+        toast(res.msg);
+        saveState();
+        return;
+      }
+    }
     if(d.moved) saveState();
     return;
   }
@@ -15123,14 +15368,32 @@ function nePointerUp(e){
     const pt=e.target&&e.target.closest?e.target.closest('.nport'):null;
     neDragWire=null; neMarkWireTargets(); drawWires();
     let nid2=null,dir2=null,port2=null;
-    if(pt&&pt.closest('.nnode')){ nid2=+pt.closest('.nnode').dataset.nid; dir2=pt.dataset.dir; port2=+pt.dataset.p; }
-    else if(snap){ nid2=snap.nid; dir2=snap.dir; port2=snap.port; }
+    if(snap){ nid2=snap.nid; dir2=snap.dir; port2=snap.port; }
+    else if(pt&&pt.closest('.nnode')){ nid2=+pt.closest('.nnode').dataset.nid; dir2=pt.dataset.dir; port2=+pt.dataset.p; }
     if(nid2!==null){
       let res='bad';
-      if(dw.dir==='out'&&dir2==='in') res=addWire(neLayer,dw.nid,dw.port,nid2,port2);
+      const fromId=dw.dir==='out'?dw.nid:nid2, fromPort=dw.dir==='out'?dw.port:port2;
+      const toId=dw.dir==='out'?nid2:dw.nid, toPort=dw.dir==='out'?port2:dw.port;
+      const fn2=neNode(neLayer,fromId), tn2=neNode(neLayer,toId);
+      const fk2=fn2?nePortKind((NTYPES[fn2.type].outs||[])[fromPort]):'tex';
+      const tk2=tn2?nePortKind((NTYPES[tn2.type].ins||[])[toPort]):'tex';
+      if(dir2!==dw.dir&&fk2==='mesh'&&tk2==='tex'&&neInsertSceneBetween(fromId,fromPort,toId,toPort)){
+        res='ok';
+        toast('Inserted 3D Scene: '+NTYPES[fn2.type].label+' mesh \u2192 3D Scene \u2192 '+
+          NTYPES[tn2.type].label+' (mesh can\u2019t go straight into tex).');
+      }
+      else if(dw.dir==='out'&&dir2==='in') res=addWire(neLayer,dw.nid,dw.port,nid2,port2);
       else if(dw.dir==='in'&&dir2==='out') res=addWire(neLayer,nid2,port2,dw.nid,dw.port);
+      if(res==='kind'&&(fn2.type==='cloner3d'||tn2.type==='cloner3d')){
+        showErr('That\u2019s the Layer Cloner \u2014 tex out, no input, it can\u2019t stack. Use Cloner (Mesh group, mesh in \u2192 mesh out).');
+        setTimeout(()=>$('errbanner').classList.remove('show'),3600); res='named';
+      }
       if(res==='cycle'){ showErr('No cycles allowed in a layer graph.'); setTimeout(()=>$('errbanner').classList.remove('show'),2600); }
-      else if(res==='kind'){ showErr('Port types must match \u2014 that wire is '+neWireKind(dw)+', drop it on a glowing '+neWireKind(dw)+' port.'); setTimeout(()=>$('errbanner').classList.remove('show'),2600); }
+      else if(res==='kind'){ showErr('Port types must match \u2014 '+fk2+' out \u2192 '+tk2+' in. '+
+        (fk2==='mesh'?'Mesh goes to a glowing mesh input: Cloner / Deformer / 3D Scene top port.':
+         fk2==='mat'?'Material goes to the 3D Scene material input (2nd port).':
+         'Drop it on a glowing '+fk2+' port.'));
+        setTimeout(()=>$('errbanner').classList.remove('show'),3600); }
       else if(res==='bad'){ showErr('Connect an output port \u2192 an input port (glowing ports are valid targets).'); setTimeout(()=>$('errbanner').classList.remove('show'),2600); }
     }else if(Math.hypot(e.clientX-(dw.sx||e.clientX),e.clientY-(dw.sy||e.clientY))>12){
       const kind=neWireKind(dw);
@@ -15271,7 +15534,14 @@ function openPalette(at){
         b.dataset.type=tp;
         b.innerHTML='<span class="ndot" style="background:'+def.color+'"></span>'+escapeHtml(def.label);
         if(q&&def.label.toLowerCase()===q) firstType=tp;
-        b.addEventListener('click',()=>{ const sp=neFreeSpot(w.x,w.y); addNode(neLayer,tp,sp.x,sp.y); closePalette(); });
+        b.title='Click to add, or drag onto a node to stack/wire it';
+        b.addEventListener('pointerdown',(e)=>{
+          if(e.button!==0) return;
+          nePalDrag={type:tp,sx:e.clientX,sy:e.clientY,moved:false,ghost:null,dropTarget:null};
+        });
+        b.addEventListener('click',()=>{
+          if(Date.now()-nePalSuppressClick<350) return; /* was a drag-drop */
+          const sp=neFreeSpot(w.x,w.y); addNode(neLayer,tp,sp.x,sp.y); closePalette(); });
         list.appendChild(b);
       }
     }
@@ -15336,6 +15606,7 @@ function renderNodeProps(nd){
     else paramRow(grp,id,pd.label);
   }
   host.appendChild(grp);
+  if(nd.type==='cloner3d') host.appendChild(mkHint('This is the LAYER cloner: tex out, no input \u2014 it cannot stack. For cloner-in-cloner use the Cloner node (Mesh group): mesh in \u2192 mesh out, drag one onto another.'));
   if(nd.type==='src') host.appendChild(mkHint('"Layer Input" follows the deck: firing a clip on this layer changes what this node renders.'));
 }
 /* LFO node editor: the existing ShaperBox drawable editor, reused verbatim */
