@@ -59,8 +59,8 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
-<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1974 */
-try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1974'){u.searchParams.set('v','1974');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
+<script>/* cache-bust self-reload: stale cached copy reloads itself to ?v=1975 */
+try{var u=new URL(location.href);if(u.searchParams.get('v')!=='1975'){u.searchParams.set('v','1975');u.searchParams.delete('t');location.replace(u.toString());}}catch(e){}</script>
 <title>HoloMapper</title>
 <style>
 /* ============ HoloMapper — Resolume Arena console language ============
@@ -758,6 +758,20 @@ html[data-device="phone"] .srcrow{min-height:48px;font-size:14px}
   border:none;color:var(--txt);padding:7px 10px;cursor:pointer;font-size:12px;}
 .nepalb:hover{background:#1e2432;}
 .ndot{width:9px;height:9px;border-radius:50%;flex:none;}
+
+/* v1.9.75 Studio PiP / background clip preview */
+#nebg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;z-index:0;display:none;filter:brightness(.6) saturate(.85);}
+#newires{z-index:1;} #neworld{z-index:2;}
+#nepip{position:absolute;z-index:9;background:#0a0c11;border:1px solid var(--line);border-radius:10px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.7);display:none;}
+#nepip.snap{transition:left .18s ease,top .18s ease;}
+#nepiphead{display:flex;align-items:center;gap:6px;padding:4px 8px;background:#171b25;cursor:move;user-select:none;font-size:11px;font-weight:700;}
+#nepiphead .lbl{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+#nepiphead button{background:none;border:none;color:var(--dim);cursor:pointer;font-size:13px;padding:0 2px;}
+#nepiphead button:hover{color:var(--txt);}
+#nepipscreen{display:block;width:100%;aspect-ratio:16/9;background:#000;}
+#nepipresize{position:absolute;right:0;bottom:0;width:20px;height:20px;cursor:nwse-resize;z-index:2;}
+#nepipresize::after{content:'';position:absolute;right:4px;bottom:4px;width:9px;height:9px;border-right:2px solid rgba(255,255,255,.55);border-bottom:2px solid rgba(255,255,255,.55);}
+#nePipOp{width:74px;accent-color:var(--acc2);}
 #nebar{padding:6px 12px;font-size:11px;color:var(--dim);background:var(--panel);
   border-top:1px solid var(--line);}
 .modcv.nodecv{width:100%;height:110px;}
@@ -1568,7 +1582,7 @@ function dockInit(){
 'use strict';
 /* HoloMapper build version — bump this one line per release. Shown in the
    top bar next to the HoloMapper brand. */
-const APP_VERSION='1.9.74';
+const APP_VERSION='1.9.75';
 /* =====================================================================
    HoloMapper v1 — a self-contained WebGL2 live visual performance deck.
    Zero network dependencies. One canvas, 4 layer FBOs -> combine ->
@@ -14811,6 +14825,115 @@ function neLeaveSub(){
   touchGraph(neLayer); saveState();
 }
 
+
+/* ---------- v1.9.75 Studio PiP / background clip preview ----------
+   Tabbed in, you still SEE the clip/graph you're editing: live graph
+   output in a corner PiP (draggable, corner-snapping, resizable) or
+   dimmed full-canvas behind the nodes. Renders the graph itself via
+   renderClipSource into a dedicated 480x270 target at ~30fps, paused
+   when the tab is hidden or preview is Off. Pref persists. */
+let nePipPref={mode:'pip',opacity:1,corner:'br',w:320};
+try{ const _pp=JSON.parse(localStorage.getItem('holomapper.nepip.v1')||'null');
+  if(_pp&&typeof _pp==='object') nePipPref=Object.assign(nePipPref,_pp); }catch(e){}
+let _nePipT=null,_nePipRead=null,_nePipImg=null,_nePipLast=0;
+function nePipSave(){ try{ localStorage.setItem('holomapper.nepip.v1',JSON.stringify(nePipPref)); }catch(e){} }
+function nePipLabel(){
+  if(neDive){
+    const stk=(typeof clipStackAt==='function')?clipStackAt(neLayer,neDive.c):null;
+    return 'Clip '+LAYER_NAMES[neLayer]+' \u00B7 C'+(neDive.c+1)+' \u00B7 '+(stk?('Cloner \u00D7'+stk.n):srcName(neDive.src));
+  }
+  return 'Layer '+LAYER_NAMES[neLayer]+' \u00B7 '+srcName(S.layers[neLayer].src);
+}
+function nePipPlace(){
+  const pip=$('nepip'),cv=$('necanvas'); if(!pip||!cv) return;
+  const r=cv.getBoundingClientRect(), w=clamp(nePipPref.w||320,200,640);
+  pip.style.width=w+'px';
+  const h=pip.offsetHeight||(w*9/16+26), m=14;
+  const x=(nePipPref.corner==='tr'||nePipPref.corner==='br')?Math.max(m,r.width-w-m):m;
+  const y=(nePipPref.corner==='bl'||nePipPref.corner==='br')?Math.max(m,r.height-h-m):m;
+  pip.style.left=x+'px'; pip.style.top=y+'px';
+}
+function nePipApply(){
+  const pip=$('nepip'),bg=$('nebg'); if(!pip||!bg) return;
+  const mode=nePipPref.mode;
+  pip.style.display=(mode==='pip')?'block':'none';
+  bg.style.display=(mode==='bg')?'block':'none';
+  pip.style.opacity=nePipPref.opacity;
+  bg.style.opacity=nePipPref.opacity;
+  const sel=$('nePipMode'); if(sel) sel.value=mode;
+  const op=$('nePipOp'); if(op) op.value=Math.round(nePipPref.opacity*100);
+  const lbl=$('nepipLbl'); if(lbl) lbl.textContent=nePipLabel();
+  if(mode==='pip') nePipPlace();
+}
+function nePipInit(){
+  const pip=$('nepip'); if(!pip||pip._wired) return; pip._wired=true;
+  $('nePipMode').addEventListener('change',(e)=>{ nePipPref.mode=e.target.value; nePipSave(); nePipApply(); _nePipLast=0; });
+  $('nePipOp').addEventListener('input',(e)=>{ nePipPref.opacity=clamp(+e.target.value/100,0.15,1); nePipSave(); nePipApply(); });
+  $('nepipX').addEventListener('click',(e)=>{ e.stopPropagation(); nePipPref.mode='off'; nePipSave(); nePipApply(); });
+  $('nepipBg').addEventListener('click',(e)=>{ e.stopPropagation(); nePipPref.mode='bg'; nePipSave(); nePipApply(); _nePipLast=0; });
+  /* drag by header, snap to nearest corner on release */
+  let drag=null;
+  $('nepiphead').addEventListener('pointerdown',(e)=>{
+    if(e.target.closest('button')) return;
+    e.stopPropagation(); e.preventDefault();
+    const r=pip.getBoundingClientRect(), cv=$('necanvas').getBoundingClientRect();
+    drag={dx:e.clientX-r.left,dy:e.clientY-r.top,cv:cv};
+    pip.classList.remove('snap');
+    const mv=(ev)=>{
+      if(!drag) return;
+      pip.style.left=clamp(ev.clientX-drag.cv.left-drag.dx,0,Math.max(0,drag.cv.width-pip.offsetWidth))+'px';
+      pip.style.top=clamp(ev.clientY-drag.cv.top-drag.dy,0,Math.max(0,drag.cv.height-pip.offsetHeight))+'px';
+    };
+    const up=()=>{
+      document.removeEventListener('pointermove',mv);
+      document.removeEventListener('pointerup',up);
+      if(!drag) return; drag=null;
+      const cvr=$('necanvas').getBoundingClientRect();
+      const cx=parseFloat(pip.style.left)+pip.offsetWidth/2, cy=parseFloat(pip.style.top)+pip.offsetHeight/2;
+      nePipPref.corner=(cy>cvr.height/2?'b':'t')+(cx>cvr.width/2?'r':'l');
+      nePipSave(); pip.classList.add('snap'); nePipPlace();
+    };
+    document.addEventListener('pointermove',mv);
+    document.addEventListener('pointerup',up);
+  });
+  /* resize from bottom-right handle, width persists, corner re-anchored */
+  $('nepipresize').addEventListener('pointerdown',(e)=>{
+    e.stopPropagation(); e.preventDefault();
+    const x0=e.clientX,w0=pip.offsetWidth;
+    const mv=(ev)=>{ nePipPref.w=clamp(w0+(ev.clientX-x0),200,640); pip.style.width=nePipPref.w+'px'; nePipPlace(); };
+    const up=()=>{ document.removeEventListener('pointermove',mv); document.removeEventListener('pointerup',up); nePipSave(); nePipPlace(); };
+    document.addEventListener('pointermove',mv);
+    document.addEventListener('pointerup',up);
+  });
+  pip.addEventListener('pointerdown',(e)=>e.stopPropagation());
+  window.addEventListener('resize',()=>{ if(neOpen&&nePipPref.mode==='pip') nePipPlace(); });
+}
+function updateNePip(t,now){
+  if(nePipPref.mode==='off'||document.hidden) return;
+  if(now-_nePipLast<1/30) return; /* ~30fps cap */
+  _nePipLast=now;
+  const i=neLayer;
+  let src,k;
+  if(neDive){ src=neDive.src; k=neDive.c; }
+  else{
+    const fk=S.fired[i];
+    if(fk!==null&&fk!==undefined&&typeof S.clips[i][fk]==='number'){ src=S.clips[i][fk]; k=fk; }
+    else src=S.layers[i].src;
+  }
+  if(typeof src!=='number') return;
+  if(!_nePipT){ _nePipT=makeTarget8(480,270); _nePipRead=new Uint8Array(480*270*4); }
+  try{ renderClipSource(i,t,src,_nePipT,k); }catch(e){ return; }
+  if(!_nePipImg){
+    const off=document.createElement('canvas'); off.width=480; off.height=270;
+    _nePipImg=off.getContext('2d').createImageData(480,270);
+  }
+  blitTargetFlipped(_nePipT,_nePipRead,_nePipImg);
+  const dest=(nePipPref.mode==='bg')?$('nebg'):$('nepipscreen');
+  if(dest) dest.getContext('2d').putImageData(_nePipImg,0,0);
+  const lbl=$('nepipLbl');
+  if(lbl&&lbl.textContent!==nePipLabel()) lbl.textContent=nePipLabel();
+}
+
 function buildNodeEd(){
   if($('nodeed')) return;
   const root=el('div',''); root.id='nodeed'; root.style.display='none';
@@ -14818,6 +14941,9 @@ function buildNodeEd(){
    '<div id="nehead"><button id="neBack" class="nbtn" title="Back to Live mode (ESC / Tab)">&#8592; Live</button>'+
    '<span id="neTitle"></span><span class="ncrumb">STUDIO &middot; graph &rarr; Compositor &rarr; Master FX &middot; Tab: back to Live</span>'+
    '<span class="sp"></span>'+
+   '<select id="nePipMode" class="nbtn" title="Clip preview while tabbed in: picture-in-picture, dimmed background, or off">'+
+   '<option value="pip">Preview: PiP</option><option value="bg">Preview: Background</option><option value="off">Preview: Off</option></select>'+
+   '<input id="nePipOp" type="range" min="15" max="100" step="1" title="Preview opacity">'+
    '<select id="neViewMode" class="nbtn" title="Viewport mode (mesh + SDF)">'+
    NE_VIEW_MODES.map((m,mi)=>'<option value="'+mi+'">'+m+'</option>').join('')+'</select>'+
    '<select id="neTemplate" class="nbtn" title="Insert template graph">'+
@@ -14833,7 +14959,9 @@ function buildNodeEd(){
    '<button id="neZout" class="nbtn" title="Zoom out">&minus;</button>'+
    '<button id="neZin" class="nbtn" title="Zoom in">+</button>'+
    '<button id="neFit" class="nbtn" title="Fit graph">Fit</button></div>'+
-   '<div id="nemain"><div id="necanvas"><svg id="newires"></svg><div id="neworld"></div>'+
+   '<div id="nemain"><div id="necanvas"><canvas id="nebg" width="480" height="270"></canvas><svg id="newires"></svg><div id="neworld"></div>'+
+   '<div id="nepip"><div id="nepiphead"><span class="lbl" id="nepipLbl">Clip</span><button id="nepipBg" title="Show as dimmed background">&#9635;</button><button id="nepipX" title="Hide preview (Preview menu brings it back)">&#215;</button></div>'+
+   '<canvas id="nepipscreen" width="480" height="270"></canvas><div id="nepipresize" title="Drag to resize"></div></div>'+
    '<div id="nepal" style="display:none"></div></div>'+
    '<div id="neprops"></div></div>'+
    '<div id="nebar">drag a node ONTO another node to stack/wire it &middot; drag ports to wire &middot; drag: pan &middot; wheel: zoom &middot; double-click canvas: add node (search) &middot; Shift-click: multi-select &middot; Ctrl+G: group subnetwork &middot; double-click subnetwork: enter &middot; Del: delete &middot; Ctrl+D: duplicate &middot; ESC / Tab: Live</div>';
@@ -14843,6 +14971,7 @@ function buildNodeEd(){
   $('neZin').addEventListener('click',()=>neZoomAt(neCanvasCenter().x,neCanvasCenter().y,1.25));
   $('neZout').addEventListener('click',()=>neZoomAt(neCanvasCenter().x,neCanvasCenter().y,1/1.25));
   $('neFit').addEventListener('click',neFit);
+  nePipInit();
   $('neViewMode').addEventListener('change',(e)=>{ neViewMode=+e.target.value; });
   $('neGroup').addEventListener('click',()=>neGroupSel());
   $('neTemplate').addEventListener('change',(e)=>{
@@ -14877,6 +15006,7 @@ function openNodes(i,dive){
     ('Clip '+LAYER_NAMES[i]+' \u00B7 C'+(neDive.c+1)+' ('+((typeof clipStackAt==='function'&&clipStackAt(i,neDive.c))?('Cloner \u00d7'+clipStackAt(i,neDive.c).n):srcName(neDive.src))+') \u2014 HoloMapper Studio'):
     ('Layer '+LAYER_NAMES[i]+' \u2014 HoloMapper Studio');
   drawNodes(); drawWires(); applyNeTransform(); renderNodeProps(null);
+  nePipApply(); _nePipLast=0;
   if(neAfTimer) clearInterval(neAfTimer);
   neAfTimer=setInterval(neAfTick,250);
 }
@@ -16099,6 +16229,7 @@ function loop(){
      the dominant frame cost) and skipped while the node editor covers the deck.
      Uses its own counter — `frames` resets every 0.5s for the fps meter. */
   if(!neOpen && now-_pvLast>=0.066){ _pvLast=now; updatePreview(gt); } /* ~15fps, frame-rate independent (v1.9.37) */
+  if(neOpen) updateNePip(gt,now); /* v1.9.75 PiP/background, ~30fps inside */
   /* deck thumbnails: amortized — 2 renders/frame max until the queue drains,
      zero per-frame cost afterwards */
   if(!neOpen && typeof finderThumbQueue!=='undefined' && finderThumbQueue.length) pumpFinderThumbs(gt);
